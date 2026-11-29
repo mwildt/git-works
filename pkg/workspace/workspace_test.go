@@ -21,15 +21,15 @@ func (ec *EventCollector) Handle(_ context.Context, envelope events.Envelope) er
 func TestServiceRepo(t *testing.T) {
 	dir := t.TempDir()
 	defer os.RemoveAll(dir)
+	t.Setenv("DATA_DIR", dir)
 	file := path.Join(dir, "log.file")
-	portmanager := NewPortManager(9000)
-	dispatcher := events.NewDispatcher(events.FilterName("workload.created", portmanager))
+	dispatcher := events.NewDispatcher()
 	repo, err := NewRepository(file, dispatcher)
 	if err != nil {
 		t.Fatalf("Error creating repository: %s", err)
 	}
 
-	service := NewService(repo, nil, nil, portmanager, nil)
+	service := NewService(repo, nil, nil, nil, nil)
 
 	ctx := auth.WithSession(context.Background(), auth.Session{
 		Id:             "my-session",
@@ -61,8 +61,7 @@ func TestAggregateRepo(t *testing.T) {
 		dir := t.TempDir()
 		defer os.RemoveAll(dir)
 		file := path.Join(dir, "log.file")
-		portmanager := NewPortManager(9000)
-		dispatcher := events.NewDispatcher(events.FilterName("workload.created", portmanager))
+		dispatcher := events.NewDispatcher()
 		repo, err := NewRepository(file, dispatcher)
 		if err != nil {
 			t.Fatalf("Error creating repository: %s", err)
@@ -81,9 +80,7 @@ func TestAggregateRepo(t *testing.T) {
 		dir := t.TempDir()
 		defer os.RemoveAll(dir)
 		file := path.Join(dir, "log.file")
-		portmanager := NewPortManager(9000)
 		dispatcher := events.NewDispatcher(
-			events.FilterName("workload.created", portmanager),
 			events.FilterName("created", &createEvents),
 		)
 		repo, err := NewRepository(file, dispatcher)
@@ -120,10 +117,7 @@ func TestAggregateRepo(t *testing.T) {
 		dir := t.TempDir()
 		defer os.RemoveAll(dir)
 		file := path.Join(dir, "log.file")
-		portmanager := NewPortManager(9000)
-		dispatcher := events.NewDispatcher(
-			events.FilterName("workload.created", portmanager),
-		)
+		dispatcher := events.NewDispatcher()
 		repo, err := NewRepository(file, dispatcher)
 		if err != nil {
 			t.Fatalf("Error creating repository: %s", err)
