@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"log"
 	"log/slog"
 	"net/http"
 	"os"
@@ -62,14 +63,31 @@ func main() {
 
 		opencodeFile := fmt.Sprintf("opencode.%s.json", workloadId)
 
+		if body.Variables["JOB"] == "WORKLOAD_STATE" {
+			cmd := exec.Command("sh", "-c", `
+    podman ps --format json --filter label=workload.type=opencode |
+    curl -fsS -X POST \
+        -H 'Content-Type: application/json' \
+        --data-binary @- \
+        http://localhost:8080/api/workload/state
+`)
+
+			output, err := cmd.CombinedOutput()
+			if err != nil {
+				log.Fatalf("%v: %s", err, output)
+			}
+		}
+
 		if body.Variables["JOB"] == "OC_UP" {
+			name := "OC_" + body.Variables["WORKLOAD_ID"]
 			args := []string{
 				"run", "-d", "--replace", "--rm",
-				"--name", body.Variables["NAME"],
+				"--name", name,
+				"--label", "workload.type=opencode",
+				"--label", "workload.id=" + body.Variables["WORKLOAD_ID"],
 				"--user", "0:0",
 				"-e", "HOME=/opencode/home",
 				"-e", "OPENCODE_CONFIG=/opencode/opencode.json",
-				"-e", "OPENCODE_SERVER_USERNAME=" + body.Variables["OPENCODE_SERVER_USERNAME"],
 				"-e", "OPENCODE_SERVER_PASSWORD=" + body.Variables["OPENCODE_SERVER_PASSWORD"],
 				"-e", "GIT_AUTHOR_NAME=Klaus",
 				"-e", "GIT_AUTHOR_EMAIL=klaus@kalle.com",
@@ -117,7 +135,9 @@ func main() {
 		}
 
 		if body.Variables["JOB"] == "OC_STOP" {
-			args := []string{"stop", body.Variables["NAME"]}
+
+			name := "OC_" + body.Variables["WORKLOAD_ID"]
+			args := []string{"stop", name}
 
 			slog.Default().Info("run podman: ", "args", strings.Join(args, " "))
 

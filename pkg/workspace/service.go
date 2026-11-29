@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -13,6 +14,7 @@ import (
 	"gtihub.com/mwildt/git-works/pkg/auth"
 	"gtihub.com/mwildt/git-works/pkg/git"
 	"gtihub.com/mwildt/git-works/pkg/gitlab"
+	"gtihub.com/mwildt/git-works/pkg/workspace/opencode"
 )
 
 type ProjectStatus struct {
@@ -24,15 +26,33 @@ type ProjectStatus struct {
 }
 
 type Service struct {
-	repo          *Repository
-	gitClient     *git.Git
-	actions       *actions.Client
-	portManager   *PortManager
-	tokenProvider *gitlab.TokenProvider
+	repo            *Repository
+	gitClient       *git.Git
+	actions         *actions.Client
+	tokenProvider   *gitlab.TokenProvider
+	opencodeService *opencode.Service
 }
 
-func NewService(repo *Repository, gitClient *git.Git, actions *actions.Client, portManager *PortManager, tokenProvider *gitlab.TokenProvider) *Service {
-	return &Service{repo: repo, gitClient: gitClient, actions: actions, portManager: portManager, tokenProvider: tokenProvider}
+type WorkloadState struct {
+	Id    uuid.UUID `json:"id,omitempty"`
+	State string    `json:"state,omitempty"`
+	Port  int       `json:"port,omitempty"`
+}
+
+func NewService(
+	repo *Repository,
+	gitClient *git.Git,
+	actions *actions.Client,
+	tokenProvider *gitlab.TokenProvider,
+	opencodeService *opencode.Service,
+) *Service {
+	return &Service{
+		repo:            repo,
+		gitClient:       gitClient,
+		actions:         actions,
+		tokenProvider:   tokenProvider,
+		opencodeService: opencodeService,
+	}
 }
 
 func (s *Service) Create(ctx context.Context) (*Workspace, error) {
@@ -71,22 +91,22 @@ func (s *Service) ProjectStatus(_ context.Context, workspace *Workspace, project
 
 }
 
-func (s *Service) WorkloadStatus(_ context.Context, workload Workload) (string, error) {
-	return workload.Status(s.actions)
-}
-
-func (s *Service) WorkspaceInit(ctx context.Context, workspace Workspace) error {
-	token, err := s.tokenProvider.TokenFor(ctx)
-	if err != nil {
-		return Forbidden
-	}
-	workspacePath := workspace.workspaceDir()
-	for _, project := range workspace.Projects {
-		if err := project.Init(token, s.gitClient, workspacePath); err != nil {
-			return err
+func (s *Service) WorkloadStatus(ctx context.Context, workload Workload) (WorkloadState, error) {
+	switch workload.Data.(type) {
+	case OpencodeWorkloadConfiguration:
+		state, err := s.opencodeService.GetWorkloadState(ctx, opencode.OpencodeCommand{
+			WorkloadId: workload.Id,
+		})
+		if err != nil {
+			return WorkloadState{}, err
 		}
+		return WorkloadState{
+			Id:    state.Id,
+			State: state.State,
+			Port:  state.Port,
+		}, nil
 	}
-	return nil
+	return WorkloadState{}, NotFound
 }
 
 func (s *Service) ProjectInit(ctx context.Context, workspace *Workspace, project Project) error {
@@ -97,24 +117,26 @@ func (s *Service) ProjectInit(ctx context.Context, workspace *Workspace, project
 	return project.Init(token, s.gitClient, workspace.workspaceDir())
 }
 
-func (s *Service) WorkloadInit(ctx context.Context, workspace *Workspace, workload Workload) error {
-	return workload.Init(workspace.baseDir())
-}
-
 func (s *Service) WorkloadStart(ctx context.Context, workspace *Workspace, workload Workload) error {
-	token, err := s.tokenProvider.TokenFor(ctx)
-	if err != nil {
-		return Forbidden
+	switch workload.Data.(type) {
+	case OpencodeWorkloadConfiguration:
+		return s.opencodeService.StartWorkload(ctx, opencode.StartOpencodeCommand{
+			WorkloadId:  workload.Id,
+			WorkspaceId: workload.WorkspaceId,
+			Basedir:     workspace.baseDir(),
+		})
 	}
-	return workload.Start(token, s.actions, workspace.Id)
+	return errors.New("workload cnnot be started")
 }
 
 func (s *Service) WorkloadStop(ctx context.Context, workspace *Workspace, workload Workload) error {
-	token, err := s.tokenProvider.TokenFor(ctx)
-	if err != nil {
-		return Forbidden
+	switch workload.Data.(type) {
+	case OpencodeWorkloadConfiguration:
+		return s.opencodeService.StopWorkload(ctx, opencode.OpencodeCommand{
+			WorkloadId: workload.Id,
+		})
 	}
-	return workload.Stop(token, s.actions, workspace.Id)
+	return errors.New("workload cnnot be started")
 }
 
 func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
@@ -231,8 +253,7 @@ func currentBranch(dir string) string {
 }
 
 func (s *Service) CreateVscodeWorkload(ctx context.Context, workspace *Workspace) error {
-	host := "127.0.0.1"
-	if err := workspace.CreateVscodeWorkload(host, s.portManager); err != nil {
+	if err := workspace.CreateVscodeWorkload(); err != nil {
 		return err
 	}
 	return s.repo.Save(ctx, workspace)

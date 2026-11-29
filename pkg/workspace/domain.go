@@ -1,23 +1,14 @@
 package workspace
 
 import (
-	"context"
-	"encoding/base64"
-	"errors"
 	"fmt"
-	"io"
-	"log/slog"
-	"net"
 	"net/url"
-	"os"
 	"path"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 	"uuid"
 
-	"gtihub.com/mwildt/git-works/pkg/actions"
 	"gtihub.com/mwildt/git-works/pkg/config"
 	events2 "gtihub.com/mwildt/git-works/pkg/events"
 	"gtihub.com/mwildt/git-works/pkg/git"
@@ -33,7 +24,7 @@ type (
 		Projects  []Project
 		Workloads []Workload
 		Created   time.Time
-		events    []events2.DomainEvent
+		events    []DomainEvent
 	}
 
 	Workload struct {
@@ -88,7 +79,7 @@ func NewWorkspace(owner string) *Workspace {
 		Created:   time.Now(),
 		Projects:  []Project{},
 		Workloads: []Workload{},
-		events: []events2.DomainEvent{
+		events: []DomainEvent{
 			&WorkspaceCreated{
 				Id:      id,
 				Name:    name,
@@ -101,142 +92,6 @@ func NewWorkspace(owner string) *Workspace {
 
 func (workload Workload) WorkloadType() string {
 	return workload.Type
-}
-
-func (workload Workload) Status(opencodeActions *actions.Client) (string, error) {
-	switch config := workload.Data.(type) {
-	case OpencodeWorkloadConfiguration:
-		params := map[string]string{
-			"workspaceId":      workload.WorkspaceId.String(),
-			"workloadId":       workload.Id.String(),
-			"name":             config.Key,
-			"port":             strconv.Itoa(config.Port),
-			"oc_password":      config.AuthPassword,
-			"oc_username":      config.AuthUsername,
-			"oc_authorization": fmt.Sprintf("Basic %s", config.BasicAuth()),
-		}
-		res, err := opencodeActions.Send(context.Background(), "OPENCODE_WORKSPACE_HEALTH", params)
-		if err != nil {
-			slog.Default().Warn("unable to run OPENCODE_WORKSPACE_HEALTH", "error", err.Error())
-			return "down", nil
-		} else if res.StatusCode != 200 {
-			body, _ := io.ReadAll(res.Body)
-			slog.Default().Warn("status != 200 when running OPENCODE_WORKSPACE_HEALTH", "status", res.StatusCode, "code", res.StatusCode, "body", string(body))
-			return "down", nil
-		}
-		return "up", nil
-	case SSHWorkloadConfiguration:
-		address := net.JoinHostPort(config.Host, strconv.Itoa(config.Port))
-		conn, err := net.DialTimeout("tcp", address, 1*time.Second)
-		if err != nil {
-			return "down", nil
-		}
-		defer conn.Close()
-		return "up", nil
-	case VscodeWorkloadConfiguration:
-		address := net.JoinHostPort(config.Host, strconv.Itoa(config.Port))
-		conn, err := net.DialTimeout("tcp", address, 1*time.Second)
-		if err != nil {
-			return "down", nil
-		}
-		defer conn.Close()
-		return "up", nil
-	}
-	return "", errors.New("invalid workload type")
-}
-
-func (workload Workload) Start(token gitlab.Token, actions *actions.Client, workspaceId uuid.UUID) error {
-	return workload.Action(token, actions, workload.StartAction, workspaceId)
-}
-
-func (workload Workload) Stop(token gitlab.Token, actions *actions.Client, workspaceId uuid.UUID) error {
-	return workload.Action(token, actions, workload.StopAction, workspaceId)
-}
-
-func (workload Workload) Action(token gitlab.Token, actions *actions.Client, action string, workspaceId uuid.UUID) error {
-	slog.Default().Info("Run workspace action", "action", action, "id", workload.Id.String(), "workspace", workspaceId.String())
-
-	parameter := map[string]string{
-		"workspaceId":         workspaceId.String(),
-		"workloadId":          workload.Id.String(),
-		"token_type":          token.TokenType,
-		"token_value":         token.Value,
-		"config_gitlab_token": config.GetEnv("GITLAB_TOKEN", ""),
-	}
-
-	switch config := workload.Data.(type) {
-	case OpencodeWorkloadConfiguration:
-		parameter["name"] = config.Key
-		parameter["host"] = config.Host
-		parameter["port"] = strconv.Itoa(config.Port)
-		parameter["oc_username"] = config.AuthUsername
-		parameter["oc_password"] = config.AuthPassword
-		parameter["oc_authorization"] = fmt.Sprintf("Basic %s", config.BasicAuth())
-
-	case SSHWorkloadConfiguration:
-		parameter["name"] = config.Key
-		parameter["host"] = config.Host
-		parameter["port"] = strconv.Itoa(config.Port)
-	case VscodeWorkloadConfiguration:
-		parameter["name"] = config.Key
-		parameter["host"] = config.Host
-		parameter["port"] = strconv.Itoa(config.Port)
-		parameter["vscode_password"] = config.Password
-	}
-
-	res, err := actions.Send(context.Background(), action, parameter)
-
-	if err != nil {
-		slog.Default().Error("Failed to start workspace", "id", workload.Id.String(), "err", err, "params", parameter)
-		return err
-	}
-	if res.StatusCode >= 300 {
-		slog.Default().Error("Failed to start workspace", "id", workload.Id.String(), "status_code", res.StatusCode)
-		return errors.New(res.Status)
-	}
-	return nil
-}
-
-func (workload Workload) Init(basedir string) error {
-	switch workload.Data.(type) {
-	case OpencodeWorkloadConfiguration:
-		source := config.GetEnv("OPENCODE_TEMPLATE_FILE", "opencode.json")
-		slog.Default().Info("init workload", "workloadid", workload.Id.String(), "basedir", basedir, "config-source", source)
-		opencodeConfig, err := os.ReadFile(source)
-		if err != nil {
-			return err
-		}
-		opencodeFile := path.Join(basedir, fmt.Sprintf("opencode.%s.json", workload.Id.String()))
-		if err := os.WriteFile(opencodeFile, opencodeConfig, 0644); err != nil {
-			slog.Default().Error("Error creating opencode file", "error", err)
-			return err
-		}
-
-	case SSHWorkloadConfiguration:
-		slog.Default().Info("init workload", "workloadid", workload.Id.String(), "basedir", basedir)
-	case VscodeWorkloadConfiguration:
-		source := config.GetEnv("VSCODE_TEMPLATE_FILE", "vscode.json")
-		slog.Default().Info("init workload", "workloadid", workload.Id.String(), "basedir", basedir, "config-source", source)
-		vscodeConfig, err := os.ReadFile(source)
-		if err != nil {
-			return err
-		}
-		vscodeFile := path.Join(basedir, fmt.Sprintf("vscode.%s.json", workload.Id.String()))
-		if err := os.WriteFile(vscodeFile, vscodeConfig, 0644); err != nil {
-			slog.Default().Error("Error creating vscode file", "error", err)
-			return err
-		}
-	}
-
-	return nil
-}
-
-func (c OpencodeWorkloadConfiguration) BasicAuth() any {
-	return base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf("%s:%s", c.AuthUsername, c.AuthPassword)))
-}
-
-func (c OpencodeWorkloadConfiguration) TargetUrl() string {
-	return fmt.Sprintf("http://%s:%d/", c.Host, c.Port)
 }
 
 func (p Project) Init(token gitlab.Token, client *git.Git, workspace string) error {
@@ -315,16 +170,6 @@ func (workspace *Workspace) workspaceDir() string {
 		workspace.baseDir(),
 		"workspace",
 	)
-}
-
-func (workspace *Workspace) Init(token gitlab.Token, client *git.Git) error {
-	workspacePath := workspace.workspaceDir()
-	for _, project := range workspace.Projects {
-		if err := project.Init(token, client, workspacePath); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func (workspace *Workspace) ProjectById(id uuid.UUID) (Project, bool) {
@@ -434,16 +279,11 @@ func (workspace *Workspace) apply(event any) {
 }
 
 func (workspace *Workspace) clearEvents() {
-	workspace.events = make([]events2.DomainEvent, 0)
+	workspace.events = make([]DomainEvent, 0)
 }
 
-func (workspace *Workspace) CreateOpencodeWorkload(host string, portManager *PortManager) error {
+func (workspace *Workspace) CreateOpencodeWorkload() error {
 	id := uuid.New()
-
-	port, err := portManager.Reserve(id, host)
-	if err != nil {
-		return err
-	}
 	event := &OpencodeWorkloadCreated{
 		Id:          id,
 		WorkspaceId: workspace.Id,
@@ -452,8 +292,6 @@ func (workspace *Workspace) CreateOpencodeWorkload(host string, portManager *Por
 			Key:          "workspaces_opencode_" + id.String()[0:10],
 			AuthUsername: "opencode",
 			AuthPassword: "password",
-			Host:         host,
-			Port:         port,
 		},
 	}
 	workspace.apply(event)
@@ -461,22 +299,14 @@ func (workspace *Workspace) CreateOpencodeWorkload(host string, portManager *Por
 	return nil
 }
 
-func (workspace *Workspace) CreateSshWorkload(host string, portManager *PortManager) error {
+func (workspace *Workspace) CreateSshWorkload() error {
 	id := uuid.New()
-
-	port, err := portManager.Reserve(id, host)
-	if err != nil {
-		return err
-	}
-
 	event := &SSHWorkloadCreated{
 		Id:          id,
 		WorkspaceId: workspace.Id,
 		Type:        "SSH",
 		Data: SSHWorkloadConfiguration{
-			Key:  "workspaces_ssh_" + id.String()[0:10],
-			Host: host,
-			Port: port,
+			Key: "workspaces_ssh_" + id.String()[0:10],
 		},
 	}
 	workspace.apply(event)
@@ -485,13 +315,8 @@ func (workspace *Workspace) CreateSshWorkload(host string, portManager *PortMana
 
 }
 
-func (workspace *Workspace) CreateVscodeWorkload(host string, portManager *PortManager) error {
+func (workspace *Workspace) CreateVscodeWorkload() error {
 	id := uuid.New()
-
-	port, err := portManager.Reserve(id, host)
-	if err != nil {
-		return err
-	}
 
 	event := &VscodeWorkloadCreated{
 		Id:          id,
@@ -500,8 +325,6 @@ func (workspace *Workspace) CreateVscodeWorkload(host string, portManager *PortM
 		Data: VscodeWorkloadConfiguration{
 			Key:      "workspaces_vscode_" + id.String()[0:10],
 			Password: "change-me-in-production",
-			Host:     host,
-			Port:     port,
 		},
 	}
 	workspace.apply(event)

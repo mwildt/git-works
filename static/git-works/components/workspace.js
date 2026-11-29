@@ -178,10 +178,9 @@ customElements.define('gw-workspace-workload', class extends LitElement {
         if (!workload) {
             return
         }
-        const statusKey = status ? status.status : undefined
+        const statusKey = status ? status.state : undefined
         return html`
             <gw-button @click=${() => this.loadStatus()}>Status</gw-button>
-            <gw-button @click=${() => this.init()}>Init</gw-button>
 
             ${statusKey === "up" 
                     ? html`<gw-button danger @click=${() => this.stop()}>Stop</gw-button>`
@@ -195,7 +194,7 @@ customElements.define('gw-workspace-workload', class extends LitElement {
                     ? html`<gw-button primary @click=${() => this.open()}>Open</gw-button>`
                     : undefined}
             
-            ${statusKey == "down"
+            ${statusKey != "up"
                 ? html`<gw-button @click=${() => this.run()}>Start</gw-button>`
                 : undefined}
         `
@@ -206,9 +205,9 @@ customElements.define('gw-workspace-workload', class extends LitElement {
             <h4>${this.workload.name}</h4>
             <pre>${JSON.stringify(this.workload)}</pre>
             <gw-row-footer>
-                ${this.status && this.status.status == "up"
+                ${this.status && this.status.state == "up"
                         ? html`<gw-badge ok>UP</gw-badge>`
-                        : this.status.status == "down"
+                        : this.status.state == "down"
                                 ? html`<gw-badge warn>Down</gw-badge>`
                                 : html`<gw-badge error>Unknown</gw-badge>`}\`
                 <div slot="actions">
@@ -301,59 +300,6 @@ customElements.define('gw-workspace-workload', class extends LitElement {
         window.open(`/-/workspace/${this.workspaceId}/workload/${this.workload.id}/vscode/`, '_blank', 'noopener,noreferrer');
     }
 
-    async init() {
-        const response = await fetch(`/api/workspace/${this.workspaceId}/workload/${this.workload.id}/init`, {
-            method: "POST"
-        });
-        if (!response.ok) {
-            alert('Initialisierung fehlgeschlagen')
-            throw new Error(`HTTP ${response.status}`);
-        }
-
-        this.dispatchEvent(new CustomEvent('gw-workspace-workload::init-success', {
-            detail: this.workload,
-            bubbles: true,
-            composed: true,
-        }));
-    }
-
-})
-
-customElements.define('gw-workspace-init', class extends LitElement {
-
-    static properties = {
-        workspaceId: {},
-        running: {}
-    };
-
-    render() {
-        if (!this.running) {
-            return html`<gw-button @click=${() => this.start()}>Workspace initialisieren</gw-button>`
-        }
-        return html`
-            <gw-dialog>
-                    ......
-            </gw-dialog>
-        `;
-    }
-
-    async start() {
-        this.running = true
-        const response = await fetch(`/api/workspace/${this.workspaceId}/init`, {
-            method: "POST"
-        });
-        if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`);
-        }
-
-        this.dispatchEvent(new CustomEvent('gw-workspace-init::success', {
-            detail: this.project,
-            bubbles: true,
-            composed: true,
-        }));
-        this.running = false
-    }
-
 })
 
 customElements.define('gw-workspace', class extends LitElement {
@@ -399,7 +345,7 @@ customElements.define('gw-workspace', class extends LitElement {
             <div>
                 Owner ${this.workspace.owner}, am: ${this.workspace.created}
             </div>
-            <gw-workspace-init .workspaceId=${this.workspace.id}></gw-workspace-init>
+           
             <div>
                 <h3>Workloads</h3>
                 ${this.workspace.workloads.length > 0

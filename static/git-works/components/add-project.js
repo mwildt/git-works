@@ -100,12 +100,12 @@ customElements.define('gw-add-project', class extends LitElement {
 
     render() {
         if (this.model === undefined) {
-            return html`<gw-button @click=${() => this.start()}>Projekt anlegen</gw-button>`
+            return html`<gw-button @click=${() => this.start()}>Projekt hinzufüegen</gw-button>`
         }
 
         return html`
             <gw-modal>
-                <h3>Neus Projekt hinzufügen</h3>
+                <h3>Git-Projekt hinzufügen</h3>
                 
                 <div class="section">
                     <h4>Gitlab Repository auswählen</h4>

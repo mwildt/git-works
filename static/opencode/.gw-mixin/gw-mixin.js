@@ -10,11 +10,8 @@ export class GwMixin extends LitElement {
                 if (response.ok) {
                     const loc = await response.json();
                     window.location.href = loc.location;
-                } else {
-                    location.reload()    
                 }
-                
-                
+                location.reload();
             }}>Zurück</a>
         </drag-panel>  
     `;

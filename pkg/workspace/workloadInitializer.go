@@ -5,17 +5,15 @@ import (
 	"log/slog"
 	"os"
 
-	"gtihub.com/mwildt/git-works/pkg/config"
 	"gtihub.com/mwildt/git-works/pkg/events"
 )
 
 type WorkloadInitializer struct {
-	repo        *Repository
-	portManager *PortManager
+	repo *Repository
 }
 
-func NewWorkloadInitializer(repo *Repository, portManager *PortManager) *WorkloadInitializer {
-	return &WorkloadInitializer{repo, portManager}
+func NewWorkloadInitializer(repo *Repository) *WorkloadInitializer {
+	return &WorkloadInitializer{repo}
 }
 
 func (wi *WorkloadInitializer) Handle(ctx context.Context, envelope events.Envelope) error {
@@ -29,13 +27,7 @@ func (wi *WorkloadInitializer) Handle(ctx context.Context, envelope events.Envel
 				slog.Default().Error("failed to create workspace directory", "error", err)
 				return err
 			}
-			host := config.GetEnv("OPENCODE_REMOTE_HOST", "127.0.0.1")
-			//if err = workspace.CreateSshWorkload(host, wi.portManager); err != nil {
-			//	return err
-			//} else
-			if err := workspace.CreateOpencodeWorkload(host, wi.portManager); err != nil {
-				return err
-			} else if err := workspace.CreateVscodeWorkload(host, wi.portManager); err != nil {
+			if err := workspace.CreateOpencodeWorkload(); err != nil {
 				return err
 			} else if err = wi.repo.Save(ctx, workspace); err != nil {
 				return err

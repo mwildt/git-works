@@ -81,6 +81,7 @@ func mergeVars(layers ...map[string]string) map[string]string {
 // Send führt den konfigurierten Request aus. vars überschreiben
 // ggf. konfigurierte Defaults (global und request-lokal).
 func (c *Client) Send(ctx context.Context, name string, vars map[string]string) (*http.Response, error) {
+	slog.Default().Info("call action ", "action", name)
 	spec, ok := c.config.Requests[name]
 	if !ok {
 		return nil, fmt.Errorf("request %q nicht definiert", name)
@@ -110,7 +111,7 @@ func (c *Client) Send(ctx context.Context, name string, vars map[string]string) 
 		if err != nil {
 			return nil, fmt.Errorf("header %s: %w", k, err)
 		}
-		slog.Default().Info("set header", "name", k)
+		//slog.Default().Info("set header", "name", k)
 		req.Header.Set(k, v)
 	}
 	if body != "" && req.Header.Get("Content-Type") == "" {
@@ -122,5 +123,6 @@ func (c *Client) Send(ctx context.Context, name string, vars map[string]string) 
 		defer cancel()
 		req = req.WithContext(ctx)
 	}
+	slog.Default().Info("run http request ", "action", name, "url", url, "method", req.Method)
 	return c.http.Do(req)
 }

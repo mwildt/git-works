@@ -99,26 +99,6 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 		w.WriteHeader(http.StatusAccepted)
 	})))
 
-	api.HandleFunc("POST /api/workspace/{workspaceId}/init", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		workspaceId, err := uuid.Parse(request.PathValue("workspaceId"))
-		if err != nil {
-			http.Error(writer, "invalid ws id", http.StatusBadRequest)
-			return
-		}
-
-		workspace, err := ctrl.repo.byId(request.Context(), workspaceId)
-		if err != nil {
-			sendError(writer, err)
-			return
-		}
-
-		if err := service.WorkspaceInit(request.Context(), workspace); err != nil {
-			sendError(writer, err)
-			return
-		}
-		writer.WriteHeader(http.StatusAccepted)
-	})))
-
 	api.HandleFunc("POST /api/workspace/{workspaceId}/project", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		var project struct {
 			Path    string `json:"path"`
@@ -303,7 +283,7 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			return
 		}
 
-		workspace, workload, err := ctrl.repo.WorkloadById(request.Context(), workspaceId, workloadId)
+		_, workload, err := ctrl.repo.WorkloadById(request.Context(), workspaceId, workloadId)
 		if err != nil {
 			sendError(writer, err)
 			return
@@ -313,42 +293,9 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			sendError(writer, err)
 			return
 		} else {
-			sendJson(writer, http.StatusOK, struct {
-				WorkspaceId uuid.UUID `json:"workspaceId"`
-				WorkloadId  uuid.UUID `json:"workloadId"`
-				Status      string    `json:"status"`
-			}{
-				WorkspaceId: workspace.Id,
-				WorkloadId:  workload.Id,
-				Status:      status,
-			})
+			sendJson(writer, http.StatusOK, status)
 		}
 
-	})))
-
-	api.HandleFunc("POST /api/workspace/{workspaceId}/workload/{workloadId}/init", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		workspaceId, err := uuid.Parse(request.PathValue("workspaceId"))
-		if err != nil {
-			slog.Default().Warn("invalid ws id")
-			http.Error(writer, "invalid ws id", http.StatusBadRequest)
-			return
-		}
-		workloadId, err := uuid.Parse(request.PathValue("workloadId"))
-		if err != nil {
-			slog.Default().Warn("invalid workloadId")
-			http.Error(writer, "invalid workloadId", http.StatusBadRequest)
-			return
-		}
-		workspace, workload, err := ctrl.repo.WorkloadById(request.Context(), workspaceId, workloadId)
-		if err != nil {
-			sendError(writer, err)
-			return
-		}
-		if err := service.WorkloadInit(request.Context(), workspace, workload); err != nil {
-			sendError(writer, err)
-			return
-		}
-		writer.WriteHeader(http.StatusAccepted)
 	})))
 
 	api.HandleFunc("POST /api/workspace/{workspaceId}/workload/{workloadId}/run", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
@@ -436,7 +383,7 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			http.Error(writer, "invalid workload status", http.StatusBadRequest)
 			return
 		}
-		if status != "up" {
+		if status.State != "up" {
 			http.Error(writer, "workspace is down", http.StatusBadGateway)
 			return
 		}

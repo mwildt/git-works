@@ -2,17 +2,12 @@ package main
 
 import (
 	"bufio"
-	"bytes"
+	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
-	"io"
 	"log"
 	"log/slog"
 	"net"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
 	"os"
 	"path"
 	"strings"
@@ -25,7 +20,9 @@ import (
 	"gtihub.com/mwildt/git-works/pkg/git"
 	"gtihub.com/mwildt/git-works/pkg/gitlab"
 	"gtihub.com/mwildt/git-works/pkg/misc"
+	"gtihub.com/mwildt/git-works/pkg/runtime"
 	workspaces "gtihub.com/mwildt/git-works/pkg/workspace"
+	"gtihub.com/mwildt/git-works/pkg/workspace/opencode"
 )
 
 type configuration struct {
@@ -67,8 +64,8 @@ func main() {
 	dispatcher := events.NewDispatcher()
 	gitClient := git.NewGit()
 
-	portmanager := workspaces.NewPortManager(config.GetEnvInt("WORKSPACE_START_PORT", 9000))
-	dispatcher.RegisterFunc(portmanager.Handle)
+	portmanager := runtime.NewPortManager(config.GetEnvInt("WORKSPACE_START_PORT", 9000))
+	//dispatcher.RegisterFunc(portmanager.Handle)
 
 	// **********************************************************+
 	// Gitlab Init
@@ -104,7 +101,16 @@ func main() {
 	// **********************************************************+
 	// Workspace Init
 	// **********************************************************+
-	workspaceRepo := func() *workspaces.Repository {
+
+	opencodeService, opencodeProxyManager := func() (*opencode.Service, *opencode.ProxyManager) {
+		store := opencode.NewStore()
+		service := opencode.NewService(store, portmanager, opencodeActions)
+		opencode.NewController(service).SetUp(rootHandler)
+		proxyManager := opencode.NewProxyManager(store, "./static/opencode/")
+		return service, proxyManager
+	}()
+
+	workspaceRepo := func() (workspaceRepo *workspaces.Repository) {
 		logFile := config.GetEnv("WORKSPACE_LOG", "./data/workspace.v2.log")
 
 		workspaceRepo, err := workspaces.NewRepository(logFile, dispatcher)
@@ -115,10 +121,11 @@ func main() {
 		workspaceView := workspaces.NewUserWorkspacesView()
 		dispatcher.RegisterFunc(workspaceView.Handle)
 
-		workspaceInit := workspaces.NewWorkloadInitializer(workspaceRepo, portmanager)
+		workspaceInit := workspaces.NewWorkloadInitializer(workspaceRepo)
 		dispatcher.RegisterFunc(workspaceInit.Handle)
 
-		workspaceService := workspaces.NewService(workspaceRepo, gitClient, opencodeActions, portmanager, tokenProvider)
+		workspaceService := workspaces.NewService(workspaceRepo, gitClient, opencodeActions, tokenProvider, opencodeService)
+
 		if workspaceController, err := workspaces.NewController(workspaceRepo, workspaceService, sessionManager, workspaceView); err != nil {
 			log.Fatal(err)
 		} else {
@@ -162,110 +169,21 @@ func main() {
 
 	})
 
-	staticFS := http.Dir("./static/opencode/")
-	staticServer := http.FileServer(staticFS)
-
 	opencodeHandler.HandleFunc("/", func(writer http.ResponseWriter, request *http.Request) {
-
-		session, ok := auth.ReadSession(request.Context())
-
 		slog.Debug("proxy request", "PATH", request.URL.Path)
 
+		session, ok := auth.ReadSession(request.Context())
 		if !ok {
 			http.Error(writer, "not found", http.StatusForbidden)
 			return
 		}
 
-		_, workload, err := workspaceRepo.WorkloadById(request.Context(), session.ActiveWorkload.WorkspaceId, session.ActiveWorkload.WorkloadId)
-		if err != nil {
-			slog.Default().Warn("workspace not found")
-			http.Error(writer, "not found", http.StatusBadRequest)
-			return
-		}
-
-		config, ok := workload.Data.(workspaces.OpencodeWorkloadConfiguration)
+		workloadId := session.ActiveWorkload.WorkloadId
+		proxy, ok := opencodeProxyManager.Proxy(request.Context(), workloadId)
 		if !ok {
-			http.Error(writer, "not found", http.StatusBadRequest)
-		}
-
-		// Zuerst lokale Dateien prüfen
-		path := request.URL.Path
-
-		if path != "/" && request.Method == "GET" {
-
-			file, err := staticFS.Open(path)
-			if err == nil {
-
-				info, statErr := file.Stat()
-				file.Close()
-
-				if statErr == nil && !info.IsDir() {
-					slog.Default().Debug("serve file from static ressource", "path", path)
-					writer.Header().Set("Cache-Control", "no-store")
-					staticServer.ServeHTTP(writer, request)
-					return
-				}
-			}
-		}
-
-		target, err := url.Parse(config.TargetUrl())
-		if err != nil {
-			slog.Default().Warn("invalid workload target url", "error", err)
-			http.Error(writer, "invalid workload target url", http.StatusBadGateway)
+			sessionManager.ActivateWorkspace(session.Id, auth.NilWorkloadReference())
+			http.Redirect(writer, request, "/", http.StatusFound)
 			return
-		}
-		proxy := &httputil.ReverseProxy{
-			Rewrite: func(proxyRequest *httputil.ProxyRequest) {
-				proxyRequest.SetURL(target)
-				proxyRequest.Out.SetBasicAuth(config.AuthUsername, config.AuthPassword)
-				proxyRequest.Out.Header.Set("Accept-Encoding", "identity")
-				slog.Default().Debug("pass reqeuest to downstream host", "path", path, "url", target.String())
-			},
-			FlushInterval: -1,
-			ModifyResponse: func(resp *http.Response) error {
-				contentType := resp.Header.Get("Content-Type")
-				resp.Header.Set("Cache-Control", "no-store")
-
-				if !strings.Contains(contentType, "text/html") {
-					return nil
-				}
-
-				body, err := io.ReadAll(resp.Body)
-				if err != nil {
-					resp.Body.Close()
-					return fmt.Errorf("read upstream body: %w", err)
-				}
-				resp.Body.Close()
-
-				lower := bytes.ToLower(body)
-				idx := bytes.LastIndex(lower, []byte("</body>"))
-				if idx == -1 {
-					resp.Body = io.NopCloser(bytes.NewReader(body))
-					resp.ContentLength = int64(len(body))
-					resp.Header.Set("Content-Length", fmt.Sprint(len(body)))
-					return nil
-				}
-				const injectTag = "<script type=\"module\" crossorigin src=\"/.gw-mixin/index.js\" defer></script>"
-				var out bytes.Buffer
-				out.Write(body[:idx])
-				out.WriteString(injectTag)
-				out.Write(body[idx:])
-
-				resp.Body = io.NopCloser(&out)
-				resp.ContentLength = int64(out.Len())
-				resp.Header.Set("Content-Length", fmt.Sprint(out.Len()))
-				return nil
-			},
-			ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-				slog.Default().Error("proxy error", "method", r.Method, "path", r.URL.Path, "error", err)
-
-				if _, ok := errors.AsType[*net.OpError](err); ok {
-					sessionManager.ActivateWorkspace(session.Id, auth.WorkloadReference{})
-					http.RedirectHandler("/", http.StatusTemporaryRedirect)
-				} else {
-					http.Error(w, "workload unreachable", http.StatusBadGateway)
-				}
-			},
 		}
 
 		proxy.ServeHTTP(writer, request)
@@ -321,6 +239,14 @@ func main() {
 	rootHandler.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFile(w, r, path.Join("./static/git-works", "index.html"))
 	})
+
+	go func() {
+		time.Sleep(1 * time.Second)
+		if _, err := opencodeActions.Send(context.Background(), "workload.sync", map[string]string{}); err != nil {
+			slog.Default().Error("unable to send opencode actions", "error", err)
+		}
+
+	}()
 
 	srv := &http.Server{
 		Addr: appConfig.Host,

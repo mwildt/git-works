@@ -1,10 +1,22 @@
 requests:
-  OPENCODE_WORKSPACE_HEALTH:
+  "opencode.health":
     method: GET
-    url: "http://127.0.0.1:{{.port}}/"
+    url: "http://{{.oc_host}}:{{.oc_port}}/"
     headers:
       Authorization: "{{.oc_authorization}}"
-  OPENCODE_START:
+  "workload.sync":
+    method: POST
+    url: "http://127.0.0.1:8999/api/v4/pipelines"
+    headers:
+      Content-Type: application/json
+    body: |
+      {
+        "ref": "main",
+        "variables": {
+          "JOB": "WORKLOAD_STATE"
+        }
+      }
+  "opencode.start":
     method: POST
     url: "http://127.0.0.1:8999/api/v4/pipelines"
     headers:
@@ -15,15 +27,13 @@ requests:
         "ref": "main",
         "variables": {
           "JOB": "OC_UP",
-          "WORKSPACE_ID": "{{.workspaceId}}",
-          "WORKLOAD_ID": "{{.workloadId}}",
-          "NAME": "{{.name}}",
-          "PORT": "{{.port}}",
-          "OPENCODE_SERVER_USERNAME": "{{.oc_username}}",
+          "WORKSPACE_ID": "{{.workspace_id}}",
+          "WORKLOAD_ID": "{{.workload_id}}",
+          "PORT": "{{.oc_port}}",
           "OPENCODE_SERVER_PASSWORD": "{{.oc_password}}"
         }
       }
-  OPENCODE_STOP:
+  "opencode.stop":
     method: POST
     url: "http://127.0.0.1:8999/api/v4/pipelines"
     headers:
@@ -33,12 +43,7 @@ requests:
         "ref": "main",
         "variables": {
           "JOB": "OC_STOP",
-          "WORKSPACE_ID": "{{.workspaceId}}",
-          "WORKLOAD_ID": "{{.workloadId}}",
-          "NAME": "{{.name}}",
-          "PORT": "{{.port}}",
-          "OPENCODE_SERVER_USERNAME": "{{.oc_username}}",
-          "OPENCODE_SERVER_PASSWORD": "{{.oc_password}}"
+          "WORKLOAD_ID": "{{.workload_id}}"
         }
       }
   SSH_START:
