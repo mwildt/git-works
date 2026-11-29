@@ -2,10 +2,16 @@ package runtime
 
 import (
 	"context"
+	"uuid"
 )
 
 type (
 	Event any
+
+	WorkloadUpstreamFailedEvent struct {
+		WorkloadId uuid.UUID
+		Url        string
+	}
 
 	EventHandlerFunc func(ctx context.Context, event Event) error
 

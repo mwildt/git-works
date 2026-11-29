@@ -32,6 +32,7 @@ type WorkloadReference struct {
 	Location    string
 	WorkspaceId uuid.UUID
 	WorkloadId  uuid.UUID
+	Type        string
 }
 
 func NilWorkloadReference() WorkloadReference {

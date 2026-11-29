@@ -4,6 +4,9 @@ requests:
     url: "http://{{.oc_host}}:{{.oc_port}}/"
     headers:
       Authorization: "{{.oc_authorization}}"
+  "vscode.health":
+    method: GET
+    url: "http://{{.vscode_host}}:{{.vscode_port}}/"
   "workload.sync":
     method: POST
     url: "http://127.0.0.1:8999/api/v4/pipelines"
@@ -92,7 +95,8 @@ requests:
           "WORKLOAD_ID": "{{.workloadId}}",
           "NAME": "{{.name}}",
           "PORT": "{{.port}}",
-          "CODE_SERVER_PASSWORD": "{{.vscode_password}}"
+          "CODE_SERVER_PASSWORD": "{{.vscode_password}}",
+          "CONFIG_FILE": "{{.config_file}}"
         }
       }
   VSCODE_STOP:

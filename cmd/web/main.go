@@ -23,6 +23,7 @@ import (
 	"gtihub.com/mwildt/git-works/pkg/runtime"
 	workspaces "gtihub.com/mwildt/git-works/pkg/workspace"
 	"gtihub.com/mwildt/git-works/pkg/workspace/opencode"
+	"gtihub.com/mwildt/git-works/pkg/workspace/vscode"
 )
 
 type configuration struct {
@@ -59,7 +60,7 @@ func main() {
 	sessionManager := auth.NewSessionManager()
 
 	rootHandler := http.NewServeMux()
-	opencodeHandler := http.NewServeMux()
+	workloadHandler := http.NewServeMux()
 
 	dispatcher := events.NewDispatcher()
 	gitClient := git.NewGit()
@@ -102,13 +103,14 @@ func main() {
 	// Workspace Init
 	// **********************************************************+
 
-	opencodeService, opencodeProxyManager := func() (*opencode.Service, *opencode.ProxyManager) {
-		store := opencode.NewStore()
-		service := opencode.NewService(store, portmanager, opencodeActions)
-		opencode.NewController(service).SetUp(rootHandler)
-		proxyManager := opencode.NewProxyManager(store, "./static/opencode/")
-		return service, proxyManager
-	}()
+	workloadStore := runtime.NewStore()
+	proxyManager := runtime.NewProxyManager(workloadStore, runtime.ProxyOptionsByType())
+
+	handlers := workspaces.NewHandlerRegistry()
+	opencodeService := opencode.NewService(workloadStore, portmanager, opencodeActions)
+	handlers.Register("OpenCode", workspaces.NewOpencodeHandler(opencodeService))
+	vscodeService := vscode.NewService(workloadStore, portmanager, opencodeActions)
+	handlers.Register("VSCode", workspaces.NewVscodeHandler(vscodeService))
 
 	workspaceRepo := func() (workspaceRepo *workspaces.Repository) {
 		logFile := config.GetEnv("WORKSPACE_LOG", "./data/workspace.v2.log")
@@ -124,9 +126,9 @@ func main() {
 		workspaceInit := workspaces.NewWorkloadInitializer(workspaceRepo)
 		dispatcher.RegisterFunc(workspaceInit.Handle)
 
-		workspaceService := workspaces.NewService(workspaceRepo, gitClient, opencodeActions, tokenProvider, opencodeService)
+		workspaceService := workspaces.NewService(workspaceRepo, gitClient, opencodeActions, tokenProvider, handlers)
 
-		if workspaceController, err := workspaces.NewController(workspaceRepo, workspaceService, sessionManager, workspaceView); err != nil {
+		if workspaceController, err := workspaces.NewController(workspaceRepo, workspaceService, sessionManager, workspaceView, proxyManager, handlers); err != nil {
 			log.Fatal(err)
 		} else {
 			workspaceController.SetUp(rootHandler)
@@ -142,7 +144,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	opencodeHandler.HandleFunc("PATCH /.git-works/session-mode", func(writer http.ResponseWriter, request *http.Request) {
+	workloadHandler.HandleFunc("PATCH /.git-works/session-mode", func(writer http.ResponseWriter, request *http.Request) {
 		cookie, err := request.Cookie(auth.SessionCookieName)
 		if err != nil {
 			slog.Default().Warn("cookie not found")
@@ -169,7 +171,7 @@ func main() {
 
 	})
 
-	opencodeHandler.HandleFunc("/", func(writer http.ResponseWriter, request *http.Request) {
+	workloadHandler.HandleFunc("/", func(writer http.ResponseWriter, request *http.Request) {
 		slog.Debug("proxy request", "PATH", request.URL.Path)
 
 		session, ok := auth.ReadSession(request.Context())
@@ -179,7 +181,7 @@ func main() {
 		}
 
 		workloadId := session.ActiveWorkload.WorkloadId
-		proxy, ok := opencodeProxyManager.Proxy(request.Context(), workloadId)
+		proxy, ok := proxyManager.Proxy(request.Context(), workloadId)
 		if !ok {
 			sessionManager.ActivateWorkspace(session.Id, auth.NilWorkloadReference())
 			http.Redirect(writer, request, "/", http.StatusFound)
@@ -256,9 +258,12 @@ func main() {
 				rootHandler.ServeHTTP(w, r)
 			} else if session, err := sessionManager.Validate(cookie.Value); err != nil {
 				rootHandler.ServeHTTP(w, r)
-			} else if session.ActiveWorkload != auth.NilWorkloadReference() {
-				// hier noch einen healthcheck ausführen ??
-				sessionManager.Authenticated(opencodeHandler).ServeHTTP(w, r)
+			} else if session.ActiveWorkload != auth.NilWorkloadReference() && !strings.HasPrefix(r.URL.Path, "/-/") {
+				if def, ok := runtime.DefinitionByType(session.ActiveWorkload.Type); ok && def.Mode == runtime.ProxyModeRoot {
+					sessionManager.Authenticated(workloadHandler).ServeHTTP(w, r)
+				} else {
+					rootHandler.ServeHTTP(w, r)
+				}
 			} else {
 				rootHandler.ServeHTTP(w, r)
 			}

@@ -65,14 +65,24 @@ Ist nur aktiv, wenn `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` und eine Redirect-URI
 | `SSH_ASKPASS` | `/usr/local/bin/git-askpass` | Pfad zum git-askpass-Helper (liefert den Token für git push) |
 | `GIT_TOKEN` | – | GitLab-Token, der vom git-askpass-Helper gelesen wird |
 
-### Workloads / Opencode
+### Workloads
+
+Workload-Typen sind zentral in `pkg/runtime/definition.go` registriert (Typ, Container-Label `workload.type`, Start/Stop/Health-Action, Proxy-Modus, Config-Template). Jeder Typ hat einen Proxy-Modus:
+
+- `root` (OpenCode): Bei aktiver Session wird der komplette Pfad `/` an den Workload-Upstream geproxied (inkl. Static-Overlay und HTML-Injection).
+- `subpath` (VSCode, SSH): Nur der typ-spezifische Pfad `/-/workspace/{workspaceId}/workload/{workloadId}/{label}/` wird geproxied, das Präfix wird gestrippt. Diese Pfade sind immer erreichbar, auch wenn ein Root-Workload aktiv ist.
+
+Beim Start wird pro Workload eine Config-Datei aus einem Template gerendert (`text/template`, `missingkey=error`) und in das Workspace-Verzeichnis geschrieben:
 
 | Variable | Default | Beschreibung |
 |---|---|---|
 | `OPENCODE_REMOTE_HOST` | `127.0.0.1` | Host, unter dem die Opencode-/VSCode-Workloads erreichbar sind |
+| `VSCODE_REMOTE_HOST` | `OPENCODE_REMOTE_HOST` | Host für VSCode-Workloads (Override möglich) |
 | `WORKSPACE_START_PORT` | `9000` | Startport für die Portvergabe der Workloads |
-| `OPENCODE_TEMPLATE_FILE` | `opencode.json` | Template-Datei für die Opencode-Konfiguration pro Workload |
-| `VSCODE_TEMPLATE_FILE` | `vscode.json` | Template-Datei für die VSCode-Konfiguration pro Workload |
+| `OPENCODE_TEMPLATE_FILE` | `opencode.json` | Template für die Opencode-Konfiguration pro Workload (`opencode.<workloadId>.json`, z. B. mit `mcp`-Block) |
+| `VSCODE_TEMPLATE_FILE` | `vscode.yml` | Template für die VSCode-/code-server-Konfiguration pro Workload (`vscode.<workloadId>.yaml`) |
+
+Verfügbare Template-Variablen: `workloadId`, `workspaceId`, `host`, `port`, `username`, `password`.
 
 ### Mock-Server (`cmd/mock`)
 
@@ -101,7 +111,9 @@ Hinweis: Der `Containerfile` setzt zusätzlich `PORT`, `WORKSPACE_BASE_DIR` und 
 | `GET /static/*` | Statische Assets |
 
 | `PATCH /.git-works/session-mode` | Workspace-Mode der Session aktivieren/deaktivieren |
-| `/` (mit aktiver Session + Workload) | Proxy zum aktiven Opencode-Workload |
+| `/` (mit aktiver Session + Root-Workload, z. B. OpenCode) | Proxy zum aktiven Workload am Root-Pfad |
+| `/-/workspace/{workspaceId}/workload/{workloadId}/{label}/` | Subpath-Proxy zum Workload (Präfix wird gestrippt, z. B. `vscode`) |
+| `POST /api/workload/state` | Meldung laufender Container (Label `workload.type`/`workload.id`); unbekannte Workloads werden gestoppt |
 
 Workspace-/Projekt-/Workload-API (authentifiziert):
 
@@ -120,7 +132,9 @@ Workspace-/Projekt-/Workload-API (authentifiziert):
 | `POST /api/workspace/{workspaceId}/project/{projectId}/push` | Branch pushen |
 | `GET /api/workspace/{workspaceId}/workload/{workloadId}/status` | Workload-Status |
 | `POST /api/workspace/{workspaceId}/workload/{workloadId}/init` | Workload initialisieren |
-| `POST /api/workspace/{workspaceId}/workload/{workloadId}/run` | Workload (Opencode-Container) starten |
+| `POST /api/workspace/{workspaceId}/{label}` | Workload eines Typs anlegen (z. B. `vscode`) |
+| `GET /api/workspace/{workspaceId}/{label}` | Workload eines Typs inkl. Host/Port (aus dem Runtime-Store) |
+| `POST /api/workspace/{workspaceId}/workload/{workloadId}/run` | Workload starten |
 | `POST /api/workspace/{workspaceId}/workload/{workloadId}/stop` | Workload stoppen |
 | `POST /api/workspace/{workspaceId}/workload/{workloadId}/activate` | Workload für die Session aktivieren |
 

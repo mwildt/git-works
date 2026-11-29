@@ -2,7 +2,7 @@ package workspace
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -15,7 +15,6 @@ import (
 	"gtihub.com/mwildt/git-works/pkg/git"
 	"gtihub.com/mwildt/git-works/pkg/gitlab"
 	"gtihub.com/mwildt/git-works/pkg/workspace/domain"
-	"gtihub.com/mwildt/git-works/pkg/workspace/opencode"
 )
 
 type ProjectStatus struct {
@@ -27,11 +26,11 @@ type ProjectStatus struct {
 }
 
 type Service struct {
-	repo            *Repository
-	gitClient       *git.Git
-	actions         *actions.Client
-	tokenProvider   *gitlab.TokenProvider
-	opencodeService *opencode.Service
+	repo          *Repository
+	gitClient     *git.Git
+	actions       *actions.Client
+	tokenProvider *gitlab.TokenProvider
+	handlers      *HandlerRegistry
 }
 
 type WorkloadState struct {
@@ -45,14 +44,14 @@ func NewService(
 	gitClient *git.Git,
 	actions *actions.Client,
 	tokenProvider *gitlab.TokenProvider,
-	opencodeService *opencode.Service,
+	handlers *HandlerRegistry,
 ) *Service {
 	return &Service{
-		repo:            repo,
-		gitClient:       gitClient,
-		actions:         actions,
-		tokenProvider:   tokenProvider,
-		opencodeService: opencodeService,
+		repo:          repo,
+		gitClient:     gitClient,
+		actions:       actions,
+		tokenProvider: tokenProvider,
+		handlers:      handlers,
 	}
 }
 
@@ -93,19 +92,8 @@ func (s *Service) ProjectStatus(_ context.Context, workspace *Workspace, project
 }
 
 func (s *Service) WorkloadStatus(ctx context.Context, workload Workload) (WorkloadState, error) {
-	switch workload.Data.(type) {
-	case OpencodeWorkloadConfiguration:
-		state, err := s.opencodeService.GetWorkloadState(ctx, opencode.OpencodeCommand{
-			WorkloadId: workload.Id,
-		})
-		if err != nil {
-			return WorkloadState{}, err
-		}
-		return WorkloadState{
-			Id:    state.Id,
-			State: state.State,
-			Port:  state.Port,
-		}, nil
+	if handler, ok := s.handlers.For(workload.Type); ok {
+		return handler.Status(ctx, workload)
 	}
 	return WorkloadState{}, NotFound
 }
@@ -119,25 +107,17 @@ func (s *Service) ProjectInit(ctx context.Context, workspace *Workspace, project
 }
 
 func (s *Service) WorkloadStart(ctx context.Context, workspace *Workspace, workload Workload) error {
-	switch workload.Data.(type) {
-	case OpencodeWorkloadConfiguration:
-		return s.opencodeService.StartWorkload(ctx, opencode.StartOpencodeCommand{
-			WorkloadId:  workload.Id,
-			WorkspaceId: workload.WorkspaceId,
-			Basedir:     workspace.BaseDir(),
-		})
+	if handler, ok := s.handlers.For(workload.Type); ok {
+		return handler.Start(ctx, workspace, workload)
 	}
-	return errors.New("workload cnnot be started")
+	return fmt.Errorf("no handler registered for workload type %q", workload.Type)
 }
 
 func (s *Service) WorkloadStop(ctx context.Context, workspace *Workspace, workload Workload) error {
-	switch workload.Data.(type) {
-	case OpencodeWorkloadConfiguration:
-		return s.opencodeService.StopWorkload(ctx, opencode.OpencodeCommand{
-			WorkloadId: workload.Id,
-		})
+	if handler, ok := s.handlers.For(workload.Type); ok {
+		return handler.Stop(ctx, workload)
 	}
-	return errors.New("workload cnnot be started")
+	return fmt.Errorf("no handler registered for workload type %q", workload.Type)
 }
 
 func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
@@ -253,8 +233,19 @@ func currentBranch(dir string) string {
 
 }
 
-func (s *Service) CreateVscodeWorkload(ctx context.Context, workspace *Workspace) error {
-	if err := workspace.CreateVscodeWorkload(); err != nil {
+func (s *Service) CreateWorkload(ctx context.Context, workspace *Workspace, workloadType string) error {
+	var err error
+	switch workloadType {
+	case "OpenCode":
+		err = workspace.CreateOpencodeWorkload()
+	case "VSCode":
+		err = workspace.CreateVscodeWorkload()
+	case "SSH":
+		err = workspace.CreateSshWorkload()
+	default:
+		return fmt.Errorf("unknown workload type %q", workloadType)
+	}
+	if err != nil {
 		return err
 	}
 	return s.repo.Save(ctx, workspace)

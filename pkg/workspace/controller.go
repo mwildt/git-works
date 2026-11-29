@@ -3,17 +3,15 @@ package workspace
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
-	"log"
 	"log/slog"
 	"net/http"
-	"net/http/httputil"
 	"strings"
 	"time"
 	"uuid"
 
 	"gtihub.com/mwildt/git-works/pkg/auth"
 	"gtihub.com/mwildt/git-works/pkg/misc"
+	"gtihub.com/mwildt/git-works/pkg/runtime"
 )
 
 type Controller struct {
@@ -21,6 +19,8 @@ type Controller struct {
 	service        *Service
 	sessionManager *auth.Manager
 	workspaceView  *UserWorkspacesView
+	proxyManager   *runtime.ProxyManager
+	handlers       *HandlerRegistry
 }
 
 type CommitRequest struct {
@@ -31,12 +31,14 @@ type PushRequest struct {
 	Branch string `json:"branch"`
 }
 
-func NewController(repo *Repository, service *Service, sessionManager *auth.Manager, workspaceView *UserWorkspacesView) (*Controller, error) {
+func NewController(repo *Repository, service *Service, sessionManager *auth.Manager, workspaceView *UserWorkspacesView, proxyManager *runtime.ProxyManager, handlers *HandlerRegistry) (*Controller, error) {
 	return &Controller{
 		repo:           repo,
 		service:        service,
 		sessionManager: sessionManager,
 		workspaceView:  workspaceView,
+		proxyManager:   proxyManager,
+		handlers:       handlers,
 	}, nil
 }
 
@@ -391,6 +393,7 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			Location:    location.Location,
 			WorkspaceId: workspace.Id,
 			WorkloadId:  workload.Id,
+			Type:        workload.Type,
 		}); err != nil {
 			slog.Default().Warn("unable to activate workspace", "workspaceId", workspaceId.String(), "err", err)
 			http.Error(writer, "invalid cookie", http.StatusInternalServerError)
@@ -399,109 +402,126 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 		writer.WriteHeader(http.StatusAccepted)
 	})))
 
-	api.HandleFunc("POST /api/workspace/{workspaceId}/vscode", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		workspaceId, err := uuid.Parse(request.PathValue("workspaceId"))
-		if err != nil {
-			http.Error(writer, "invalid workspaceId", http.StatusBadRequest)
-			return
-		}
+	for _, def := range runtime.Definitions() {
+		api.HandleFunc("POST /api/workspace/{workspaceId}/"+def.Label, ctrl.sessionManager.Authenticated(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+			workspaceId, err := uuid.Parse(request.PathValue("workspaceId"))
+			if err != nil {
+				http.Error(writer, "invalid workspaceId", http.StatusBadRequest)
+				return
+			}
 
-		workspace, err := ctrl.repo.LoadById(request.Context(), workspaceId)
-		if err != nil {
-			sendError(writer, err)
-			return
-		}
+			workspace, err := ctrl.repo.LoadById(request.Context(), workspaceId)
+			if err != nil {
+				sendError(writer, err)
+				return
+			}
 
-		if err := ctrl.service.CreateVscodeWorkload(request.Context(), workspace); err != nil {
-			sendError(writer, err)
-			return
-		}
+			if err := ctrl.service.CreateWorkload(request.Context(), workspace, def.Type); err != nil {
+				sendError(writer, err)
+				return
+			}
 
-		writer.WriteHeader(http.StatusCreated)
-	})))
+			writer.WriteHeader(http.StatusCreated)
+		})))
 
-	api.HandleFunc("GET /api/workspace/{workspaceId}/vscode", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		workspaceId, err := uuid.Parse(request.PathValue("workspaceId"))
-		if err != nil {
-			http.Error(writer, "invalid workspaceId", http.StatusBadRequest)
-			return
-		}
+		api.HandleFunc("GET /api/workspace/{workspaceId}/"+def.Label, ctrl.sessionManager.Authenticated(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+			workspaceId, err := uuid.Parse(request.PathValue("workspaceId"))
+			if err != nil {
+				http.Error(writer, "invalid workspaceId", http.StatusBadRequest)
+				return
+			}
 
-		workspace, err := ctrl.repo.LoadById(request.Context(), workspaceId)
-		if err != nil {
-			sendError(writer, err)
-			return
-		}
+			workspace, err := ctrl.repo.LoadById(request.Context(), workspaceId)
+			if err != nil {
+				sendError(writer, err)
+				return
+			}
 
-		// Find the VSCode workload
-		var vscodeWorkload *Workload
-		var vscodeConfig *VscodeWorkloadConfiguration
-		for _, workload := range workspace.Workloads {
-			if workload.Type == "VSCode" {
-				vscodeWorkload = &workload
-				if config, ok := workload.Data.(VscodeWorkloadConfiguration); ok {
-					vscodeConfig = &config
+			var found *Workload
+			for _, workload := range workspace.Workloads {
+				if workload.Type == def.Type {
+					found = &workload
+					break
 				}
-				break
+			}
+			if found == nil {
+				http.Error(writer, def.Type+" workload not found", http.StatusNotFound)
+				return
+			}
+
+			host, port := "", 0
+			if cfg, ok := ctrl.proxyManager.Config(found.Id); ok {
+				host, port = cfg.Host, cfg.Port
+			}
+			sendJson(writer, http.StatusOK, WorkloadResponse{
+				Id:   found.Id,
+				Name: found.Type + "_workload_" + found.Id.String()[0:10],
+				Type: found.Type,
+				Host: host,
+				Port: port,
+			})
+		})))
+
+		if def.Mode == runtime.ProxyModeSubPath {
+			api.HandleFunc(def.ProxyPath+"/", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+				workspaceId, err := uuid.Parse(request.PathValue("workspaceId"))
+				if err != nil {
+					http.Error(writer, "invalid workspaceId", http.StatusBadRequest)
+					return
+				}
+
+				workloadId, err := uuid.Parse(request.PathValue("workloadId"))
+				if err != nil {
+					http.Error(writer, "invalid workloadId", http.StatusBadRequest)
+					return
+				}
+
+				_, workload, err := ctrl.repo.WorkloadById(request.Context(), workspaceId, workloadId)
+				if err != nil || workload.Type != def.Type {
+					http.Error(writer, "invalid workloadId", http.StatusBadRequest)
+					return
+				}
+
+				prefix := def.RenderProxyPath(workspaceId, workloadId)
+				proxy, ok := ctrl.proxyManager.SubPathProxy(prefix, workloadId)
+				if !ok {
+					http.Error(writer, "workload is down", http.StatusBadGateway)
+					return
+				}
+				slog.Default().Debug("subpath proxy request", "path", request.URL.Path, "prefix", prefix)
+				proxy.ServeHTTP(writer, request)
+			})))
+		}
+	}
+
+	api.HandleFunc("POST /api/workload/state", func(writer http.ResponseWriter, request *http.Request) {
+		var containers []struct {
+			Labels map[string]string `json:"Labels"`
+		}
+		if err := json.NewDecoder(request.Body).Decode(&containers); err != nil {
+			http.Error(writer, err.Error(), http.StatusBadRequest)
+			return
+		}
+		for _, container := range containers {
+			def, ok := runtime.DefinitionByLabel(container.Labels["workload.type"])
+			if !ok {
+				continue
+			}
+			handler, ok := ctrl.handlers.For(def.Type)
+			if !ok {
+				continue
+			}
+			workloadId, err := uuid.Parse(container.Labels["workload.id"])
+			if err != nil {
+				slog.Default().Error("failed to parse workload id from request", "workloadId", container.Labels["workload.id"])
+				continue
+			}
+			if err := handler.KillUnknown(request.Context(), workloadId); err != nil {
+				slog.Default().Error("failed to kill unknown workload", "workloadId", workloadId, "error", err)
 			}
 		}
-
-		if vscodeWorkload == nil || vscodeConfig == nil {
-			http.Error(writer, "VSCode workload not found", http.StatusNotFound)
-			return
-		}
-
-		sendJson(writer, http.StatusOK, VscodeWorkloadResponse{
-			Id:       vscodeWorkload.Id,
-			Type:     "VSCode",
-			Host:     vscodeConfig.Host,
-			Port:     vscodeConfig.Port,
-			Password: "", // Don't return password in response
-		})
-	})))
-
-	//	/-/workspace/a8c2acad-da80-4c60-a024-405519f614e1/workload/073dfe10-e97c-4d35-9d22-10e45854f56b/vscode/
-
-	api.HandleFunc("/-/workspace/{workspaceId}/workload/{workloadId}/vscode/", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		workspaceId, err := uuid.Parse(request.PathValue("workspaceId"))
-		if err != nil {
-			http.Error(writer, "invalid workspaceId", http.StatusBadRequest)
-			return
-		}
-
-		workloadId, err := uuid.Parse(request.PathValue("workloadId"))
-		if err != nil {
-			http.Error(writer, "invalid workloadId", http.StatusBadRequest)
-			return
-		}
-
-		_, workload, err := ctrl.repo.WorkloadById(request.Context(), workspaceId, workloadId)
-		if err != nil {
-			http.Error(writer, "invalid workloadId", http.StatusBadRequest)
-			return
-		}
-
-		prefix := fmt.Sprintf(
-			"/-/workspace/%s/workload/%s/vscode",
-			workspaceId.String(),
-			workloadId.String(),
-		)
-
-		if config, ok := workload.Data.(VscodeWorkloadConfiguration); !ok {
-			http.Error(writer, "invalid workloadId", http.StatusBadRequest)
-			return
-		} else if url, err := config.TargetUrl(); err != nil {
-			http.Error(writer, "invalid workloadId", http.StatusBadRequest)
-			return
-		} else {
-			log.Printf("WS request: %s", request.URL.String())
-			log.Printf("Upgrade: %s", request.Header.Get("Upgrade"))
-			log.Printf("Prefix: %s", prefix)
-			log.Printf("Target: %s", url.String())
-			proxy := httputil.NewSingleHostReverseProxy(url)
-			http.StripPrefix(prefix, proxy).ServeHTTP(writer, request)
-		}
-	})))
+		writer.WriteHeader(http.StatusOK)
+	})
 
 	return nil
 }
@@ -533,14 +553,6 @@ type WorkloadResponse struct {
 	Type string    `json:"type"`
 	Host string    `json:"host,omitempty"`
 	Port int       `json:"port,omitempty"`
-}
-
-type VscodeWorkloadResponse struct {
-	Id       uuid.UUID `json:"id"`
-	Type     string    `json:"type"`
-	Host     string    `json:"host"`
-	Port     int       `json:"port"`
-	Password string    `json:"password,omitempty"`
 }
 
 type ProjectResponse struct {
