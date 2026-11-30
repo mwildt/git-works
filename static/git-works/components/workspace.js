@@ -13,7 +13,8 @@ customElements.define('gw-workspace-project', class extends LitElement {
         committing: {},
         showCommits: { type: Boolean },
         showGit: { type: Boolean },
-        confirmDelete: { type: Boolean }
+        confirmDelete: { type: Boolean },
+        waiting: { type: Boolean }
     };
 
     static styles = css`
@@ -85,11 +86,17 @@ customElements.define('gw-workspace-project', class extends LitElement {
         this.showCommits = false;
         this.showGit = false;
         this.confirmDelete = false;
+        this.waiting = false;
     }
 
     async connectedCallback() {
         super.connectedCallback()
         this.loadStatus();
+    }
+
+    disconnectedCallback() {
+        super.disconnectedCallback()
+        clearInterval(this._waitTimer);
     }
 
 
@@ -103,7 +110,7 @@ customElements.define('gw-workspace-project', class extends LitElement {
                 <div class="project-line">
                     <span class="project-name" title=${this.project.git_url}>${name}</span>
                     <gw-badge>${this.project.branch}</gw-badge>
-                    ${this.status.status === 'initializing' && !this.status.initialized
+                    ${(this.status.status === 'initializing' && !this.status.initialized) || this.waiting
                             ? html`<gw-badge warn>Initialisierung läuft…</gw-badge>`
                             : this.status.initialized
                                     ? html`<gw-badge ok>Initialisiert</gw-badge>`
@@ -119,7 +126,7 @@ customElements.define('gw-workspace-project', class extends LitElement {
                 </div>
 
                 <div slot="actions" class="project-actions">
-                    <gw-button small icon="download" @click=${() => this.init()}>Init</gw-button>
+                    ${!this.waiting ? html`<gw-button small icon="download" @click=${() => this.init()}>Init</gw-button>` : undefined}
                     <gw-button small icon="code-branch" @click=${() => this.showGit = true}>Git</gw-button>
                     ${this.status.has_changes
                             ? html`<gw-button small danger icon="check" @click=${() => this.commit = {}}>Commit</gw-button>`
@@ -179,6 +186,29 @@ customElements.define('gw-workspace-project', class extends LitElement {
             bubbles: true,
             composed: true,
         }));
+        this.waitUntilInitialized();
+    }
+
+    async waitUntilInitialized() {
+        clearInterval(this._waitTimer);
+        this.waiting = true;
+        this.loadStatus();
+        let tries = 0;
+        this._waitTimer = setInterval(async () => {
+            tries++;
+            try {
+                await this.loadStatus();
+            } catch {
+            }
+            const done = this.status.initialized
+                || this.status.status === 'ready'
+                || this.status.status === 'error';
+            if (done || tries >= 60) {
+                clearInterval(this._waitTimer);
+                this._waitTimer = null;
+                this.waiting = false;
+            }
+        }, 2000);
     }
 
     async removeProject(project) {
