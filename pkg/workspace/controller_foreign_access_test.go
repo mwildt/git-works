@@ -36,6 +36,7 @@ type foreignAccessFixture struct {
 	sessions    *auth.Manager
 	alice       auth.Session
 	mallory     auth.Session
+	dataDir     string
 	workspaceId uuid.UUID
 	projectId   uuid.UUID
 	projectId2  uuid.UUID
@@ -142,6 +143,7 @@ requests:
 		sessions:    sessions,
 		alice:       alice,
 		mallory:     mallory,
+		dataDir:     dataDir,
 	}
 
 	// alice creates a workspace (workload initializer adds opencode + vscode workloads)
@@ -344,6 +346,16 @@ func TestForeignAccessIsDenied(t *testing.T) {
 	t.Run("POST /api/workspace/{workspaceId}/project/{projectId}/push", func(t *testing.T) {
 		target := fmt.Sprintf("/api/workspace/%s/project/%s/push", ws, pid)
 		assertDenied(t, http.MethodPost, target, fx.request(m, http.MethodPost, target, map[string]string{"branch": "main"}))
+	})
+
+	t.Run("GET /api/workspace/{workspaceId}/project/{projectId}/download/zip", func(t *testing.T) {
+		target := fmt.Sprintf("/api/workspace/%s/project/%s/download/zip", ws, pid)
+		assertDenied(t, http.MethodGet, target, fx.request(m, http.MethodGet, target, nil))
+	})
+
+	t.Run("GET /api/workspace/{workspaceId}/project/{projectId}/download/patch", func(t *testing.T) {
+		target := fmt.Sprintf("/api/workspace/%s/project/%s/download/patch", ws, pid)
+		assertDenied(t, http.MethodGet, target, fx.request(m, http.MethodGet, target, nil))
 	})
 
 	t.Run("GET /api/workspace/{workspaceId}/workload/{workloadId}/status", func(t *testing.T) {
