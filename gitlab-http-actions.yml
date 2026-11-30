@@ -4,6 +4,9 @@ requests:
     url: "http://{{.oc_host}}:{{.oc_port}}/"
     headers:
       Authorization: "{{.oc_authorization}}"
+  "VSCODE_HEALTH":
+    method: GET
+    url: "http://{{.vs_host}}:{{.vs_port}}/healthz"
   "workload.sync":
     method: POST
     url: "http://127.0.0.1:8999/api/v4/pipelines"

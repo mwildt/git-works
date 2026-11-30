@@ -16,6 +16,7 @@ import (
 	"gtihub.com/mwildt/git-works/pkg/gitlab"
 	"gtihub.com/mwildt/git-works/pkg/workspace/domain"
 	"gtihub.com/mwildt/git-works/pkg/workspace/opencode"
+	"gtihub.com/mwildt/git-works/pkg/workspace/vscode"
 )
 
 type ProjectStatus struct {
@@ -32,6 +33,7 @@ type Service struct {
 	actions         *actions.Client
 	tokenProvider   *gitlab.TokenProvider
 	opencodeService *opencode.Service
+	vscodeService   *vscode.Service
 }
 
 type WorkloadState struct {
@@ -46,6 +48,7 @@ func NewService(
 	actions *actions.Client,
 	tokenProvider *gitlab.TokenProvider,
 	opencodeService *opencode.Service,
+	vscodeService *vscode.Service,
 ) *Service {
 	return &Service{
 		repo:            repo,
@@ -53,6 +56,7 @@ func NewService(
 		actions:         actions,
 		tokenProvider:   tokenProvider,
 		opencodeService: opencodeService,
+		vscodeService:   vscodeService,
 	}
 }
 
@@ -106,6 +110,18 @@ func (s *Service) WorkloadStatus(ctx context.Context, workload Workload) (Worklo
 			State: state.State,
 			Port:  state.Port,
 		}, nil
+	case VscodeWorkloadConfiguration:
+		state, err := s.vscodeService.GetWorkloadState(ctx, vscode.VscodeCommand{
+			WorkloadId: workload.Id,
+		})
+		if err != nil {
+			return WorkloadState{}, err
+		}
+		return WorkloadState{
+			Id:    state.Id,
+			State: state.State,
+			Port:  state.Port,
+		}, nil
 	}
 	return WorkloadState{}, NotFound
 }
@@ -126,6 +142,14 @@ func (s *Service) WorkloadStart(ctx context.Context, workspace *Workspace, workl
 			WorkspaceId: workload.WorkspaceId,
 			Basedir:     workspace.BaseDir(),
 		})
+	case VscodeWorkloadConfiguration:
+		config := workload.Data.(VscodeWorkloadConfiguration)
+		return s.vscodeService.StartWorkload(ctx, vscode.StartVscodeCommand{
+			WorkloadId:  workload.Id,
+			WorkspaceId: workload.WorkspaceId,
+			Basedir:     workspace.BaseDir(),
+			Password:    config.Password,
+		})
 	}
 	return errors.New("workload cnnot be started")
 }
@@ -134,6 +158,10 @@ func (s *Service) WorkloadStop(ctx context.Context, workspace *Workspace, worklo
 	switch workload.Data.(type) {
 	case OpencodeWorkloadConfiguration:
 		return s.opencodeService.StopWorkload(ctx, opencode.OpencodeCommand{
+			WorkloadId: workload.Id,
+		})
+	case VscodeWorkloadConfiguration:
+		return s.vscodeService.StopWorkload(ctx, vscode.VscodeCommand{
 			WorkloadId: workload.Id,
 		})
 	}

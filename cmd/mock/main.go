@@ -70,6 +70,11 @@ func main() {
         -H 'Content-Type: application/json' \
         --data-binary @- \
         http://localhost:8080/api/workload/state
+    podman ps --format json --filter label=workload.type=vscode |
+    curl -fsS -X POST \
+        -H 'Content-Type: application/json' \
+        --data-binary @- \
+        http://localhost:8080/api/vscode/workload/state
 `)
 
 			output, err := cmd.CombinedOutput()
@@ -114,6 +119,8 @@ func main() {
 			args := []string{
 				"run", "-d", "--replace", "--rm",
 				"--name", body.Variables["NAME"],
+				"--label", "workload.type=vscode",
+				"--label", "workload.id=" + body.Variables["WORKLOAD_ID"],
 				"--user", "0:0",
 				"-p", fmt.Sprintf("%s:8080", body.Variables["PORT"]),
 				"-v", fmt.Sprintf("./data/%s/workspace:/workspace", workspaceId),
