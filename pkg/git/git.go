@@ -1,8 +1,10 @@
 package git
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -165,6 +167,24 @@ func (g *Git) CommitsAhead(dir string, branch string) ([]Commit, error) {
 		})
 	}
 	return commits, nil
+}
+
+func (g *Git) FormatPatch(dir string, branch string, w io.Writer) error {
+	if !isGitRepo(dir) {
+		return fmt.Errorf("unable to create patch, %s is not a git repo", dir)
+	}
+	if branch == "" {
+		branch = "HEAD"
+	}
+	rangeRef := fmt.Sprintf("%s..HEAD", branch)
+	cmd := exec.Command("git", "-C", dir, "format-patch", "--stdout", rangeRef)
+	var stderr bytes.Buffer
+	cmd.Stdout = w
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("git format-patch %s failed: %s (%s)", rangeRef, err.Error(), strings.TrimSpace(stderr.String()))
+	}
+	return nil
 }
 
 func currentBranch(dir string) (string, error) {

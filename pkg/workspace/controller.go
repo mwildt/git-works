@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -314,6 +315,60 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			return
 		}
 		writer.WriteHeader(http.StatusAccepted)
+	})))
+
+	api.HandleFunc("GET /api/workspace/{workspaceId}/project/{projectId}/download/{format}", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		workspaceId, err := uuid.Parse(request.PathValue("workspaceId"))
+		if err != nil {
+			slog.Default().Warn("invalid ws id")
+			sendErrorMessage(writer, http.StatusBadRequest, "invalid field: workspaceId")
+			return
+		}
+		projectId, err := uuid.Parse(request.PathValue("projectId"))
+		if err != nil {
+			slog.Default().Warn("invalid projectId")
+			sendErrorMessage(writer, http.StatusBadRequest, "invalid field: projectId")
+			return
+		}
+		format := request.PathValue("format")
+		if format != "zip" && format != "patch" {
+			sendErrorMessage(writer, http.StatusBadRequest, "invalid field: format (zip|patch)")
+			return
+		}
+
+		workspace, project, err := ctrl.repo.ProjectById(request.Context(), workspaceId, projectId)
+		if err != nil {
+			sendError(writer, err)
+			return
+		}
+
+		switch format {
+		case "zip":
+			if _, err := checkProjectDir(workspace, project); err != nil {
+				sendError(writer, err)
+				return
+			}
+			writer.Header().Set("Content-Type", "application/zip")
+			writer.Header().Set("Content-Disposition", contentDisposition(projectDownloadName(project, ".zip")))
+			writer.WriteHeader(http.StatusOK)
+			if err := service.ProjectZip(request.Context(), workspace, project, writer); err != nil {
+				slog.Default().Error("failed to stream project zip", "projectId", projectId, "error", err)
+			}
+		case "patch":
+			var buf bytes.Buffer
+			if err := service.ProjectPatch(request.Context(), workspace, project, &buf); err != nil {
+				sendError(writer, err)
+				return
+			}
+			if buf.Len() == 0 {
+				sendErrorMessage(writer, http.StatusNotFound, "keine lokalen Commits zum Patchen vorhanden")
+				return
+			}
+			writer.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			writer.Header().Set("Content-Disposition", contentDisposition(projectDownloadName(project, ".patch")))
+			writer.WriteHeader(http.StatusOK)
+			_, _ = writer.Write(buf.Bytes())
+		}
 	})))
 
 	api.HandleFunc("GET /api/workspace/{workspaceId}/workload/{workloadId}/status", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {

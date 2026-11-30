@@ -1,5 +1,6 @@
 import { LitElement, html, css } from '../lit.js';
 import './atomic/button.js';
+import './atomic/icon.js';
 import './atomic/error-message.js';
 import './commit-form.js';
 
@@ -14,6 +15,7 @@ customElements.define('gw-workspace-project', class extends LitElement {
         showCommits: { type: Boolean },
         showGit: { type: Boolean },
         confirmDelete: { type: Boolean },
+        showDownload: { type: Boolean },
         waiting: { type: Boolean }
     };
 
@@ -70,6 +72,38 @@ customElements.define('gw-workspace-project', class extends LitElement {
             align-items: center;
             flex-shrink: 0;
         }
+        .download {
+            position: relative;
+            display: inline-block;
+        }
+        .download-menu {
+            position: absolute;
+            right: 0;
+            top: calc(100% + 2px);
+            z-index: 20;
+            display: flex;
+            flex-direction: column;
+            min-width: 210px;
+            padding: 4px;
+            background: #fff;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+        .download-item {
+            background: none;
+            border: none;
+            text-align: left;
+            padding: 8px 10px;
+            font-size: 13px;
+            border-radius: 6px;
+            cursor: pointer;
+            color: #333;
+            white-space: nowrap;
+        }
+        .download-item:hover {
+            background-color: #f0f0f0;
+        }
         .confirm-actions {
             display: flex;
             gap: 8px;
@@ -86,17 +120,23 @@ customElements.define('gw-workspace-project', class extends LitElement {
         this.showCommits = false;
         this.showGit = false;
         this.confirmDelete = false;
+        this.showDownload = false;
         this.waiting = false;
     }
 
     async connectedCallback() {
         super.connectedCallback()
         this.loadStatus();
+        this._closeDownload = () => {
+            this.showDownload = false;
+        };
+        document.addEventListener('click', this._closeDownload);
     }
 
     disconnectedCallback() {
         super.disconnectedCallback()
         clearInterval(this._waitTimer);
+        document.removeEventListener('click', this._closeDownload);
     }
 
 
@@ -126,7 +166,16 @@ customElements.define('gw-workspace-project', class extends LitElement {
                 </div>
 
                 <div slot="actions" class="project-actions">
-                    ${!this.waiting ? html`<gw-button small icon="download" @click=${() => this.init()}>Init</gw-button>` : undefined}
+                    ${!this.waiting ? html`<gw-button small icon="arrows-rotate" @click=${() => this.init()}>Init</gw-button>` : undefined}
+                    ${this.status.initialized ? html`
+                        <div class="download">
+                            <gw-button small icon="download" @click=${(e) => this.toggleDownload(e)}>Download&nbsp;<gw-icon name="angle-down"></gw-icon></gw-button>
+                            ${this.showDownload ? html`
+                                <div class="download-menu">
+                                    <button class="download-item" @click=${() => this.download('zip')}>Als ZIP herunterladen</button>
+                                    <button class="download-item" @click=${() => this.download('patch')}>Git-Patch (lokale Commits)</button>
+                                </div>` : undefined}
+                        </div>` : undefined}
                     <gw-button small icon="code-branch" @click=${() => this.showGit = true}>Git</gw-button>
                     ${this.status.has_changes
                             ? html`<gw-button small danger icon="check" @click=${() => this.commit = {}}>Commit</gw-button>`
@@ -155,6 +204,49 @@ customElements.define('gw-workspace-project', class extends LitElement {
                 </div>
             </gw-modal>` : undefined}
         `
+    }
+
+    toggleDownload(event) {
+        event.stopPropagation();
+        this.showDownload = !this.showDownload;
+    }
+
+    async download(format) {
+        this.showDownload = false;
+        const url = `/api/workspace/${this.workspaceId}/project/${this.project.id}/download/${format}`;
+        const response = await fetch(url);
+        if (!response.ok) {
+            let message = `Download fehlgeschlagen (HTTP ${response.status})`;
+            try {
+                const text = (await response.text()).trim();
+                if (text) {
+                    message = text;
+                }
+            } catch {
+            }
+            alert(message);
+            return;
+        }
+        const blob = await response.blob();
+        const disposition = response.headers.get('Content-Disposition') || '';
+        let filename = `project.${format}`;
+        const star = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
+        if (star) {
+            filename = decodeURIComponent(star[1]);
+        } else {
+            const plain = /filename="?([^";]+)"?/i.exec(disposition);
+            if (plain) {
+                filename = plain[1];
+            }
+        }
+        const objectUrl = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = objectUrl;
+        anchor.download = filename;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        URL.revokeObjectURL(objectUrl);
     }
 
     async loadStatus() {
