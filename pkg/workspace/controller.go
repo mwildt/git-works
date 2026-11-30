@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 	"uuid"
@@ -368,6 +369,32 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			writer.Header().Set("Content-Disposition", contentDisposition(projectDownloadName(project, ".patch")))
 			writer.WriteHeader(http.StatusOK)
 			_, _ = writer.Write(buf.Bytes())
+		}
+	})))
+
+	api.HandleFunc("GET /api/workspace/{workspaceId}/download/zip", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		workspaceId, err := uuid.Parse(request.PathValue("workspaceId"))
+		if err != nil {
+			slog.Default().Warn("invalid ws id")
+			sendErrorMessage(writer, http.StatusBadRequest, "invalid field: workspaceId")
+			return
+		}
+
+		workspace, err := ctrl.repo.LoadById(request.Context(), workspaceId)
+		if err != nil {
+			sendError(writer, err)
+			return
+		}
+
+		if info, err := os.Stat(workspace.WorkspaceDir()); err != nil || !info.IsDir() {
+			sendError(writer, NotFound)
+			return
+		}
+		writer.Header().Set("Content-Type", "application/zip")
+		writer.Header().Set("Content-Disposition", contentDisposition(workspace.Name+".zip"))
+		writer.WriteHeader(http.StatusOK)
+		if err := service.WorkspaceZip(request.Context(), workspace, writer); err != nil {
+			slog.Default().Error("failed to stream workspace zip", "workspaceId", workspaceId, "error", err)
 		}
 	})))
 

@@ -113,3 +113,47 @@ func TestProjectDownload(t *testing.T) {
 		}
 	})
 }
+
+func TestWorkspaceDownloadZip(t *testing.T) {
+	fx := newForeignAccessFixture(t)
+
+	target := fmt.Sprintf("/api/workspace/%s/download/zip", fx.workspaceId)
+
+	t.Run("zip enthaelt alle Projekte ohne .git", func(t *testing.T) {
+		rec := fx.request(fx.alice.Id, http.MethodGet, target, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+		}
+		if ct := rec.Header().Get("Content-Type"); ct != "application/zip" {
+			t.Errorf("unexpected Content-Type %q", ct)
+		}
+		cd := rec.Header().Get("Content-Disposition")
+		if !strings.Contains(cd, "attachment") || !strings.Contains(cd, "alice-ws.zip") {
+			t.Errorf("unexpected Content-Disposition %q", cd)
+		}
+		zr, err := zip.NewReader(bytes.NewReader(rec.Body.Bytes()), int64(rec.Body.Len()))
+		if err != nil {
+			t.Fatalf("response is not a valid zip: %v", err)
+		}
+		names := map[string]bool{}
+		for _, f := range zr.File {
+			names[f.Name] = true
+			if strings.Contains(f.Name, ".git") {
+				t.Errorf("zip enthaelt .git-Eintrag %q", f.Name)
+			}
+		}
+		if !names["proj/README.md"] {
+			t.Errorf("zip enthaelt proj/README.md nicht, Eintraege: %v", names)
+		}
+		if !names["proj/dirty.txt"] {
+			t.Errorf("zip enthaelt proj/dirty.txt nicht, Eintraege: %v", names)
+		}
+	})
+
+	t.Run("unbekannter Workspace ist 404", func(t *testing.T) {
+		rec := fx.request(fx.alice.Id, http.MethodGet, "/api/workspace/00000000-0000-0000-0000-000000000000/download/zip", nil)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("expected 404, got %d: %s", rec.Code, rec.Body.String())
+		}
+	})
+}
