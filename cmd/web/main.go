@@ -150,7 +150,7 @@ func main() {
 	// Idle-Reaper: stoppt Workloads (opencode + vscode) nach
 	// WORKLOAD_IDLE_TIMEOUT ohne letzten Touch (Start/Proxy)
 	// **********************************************************+
-	idleTimeout := config.GetEnvDuration("WORKLOAD_IDLE_TIMEOUT", 90*time.Minute)
+	idleTimeout := workspaces.IdleTimeout()
 	idleInterval := config.GetEnvDuration("WORKLOAD_IDLE_CHECK_INTERVAL", time.Minute)
 	workloadReaper := workspaces.NewWorkloadReaper(idleTimeout, idleInterval,
 		workspaces.IdleSource{

@@ -160,18 +160,29 @@ customElements.define('gw-workspace-workload', class extends LitElement {
     static properties = {
         status: {},
         workload: {},
-        workspaceId: {}
+        workspaceId: {},
+        now: {}
     };
 
     constructor() {
         super();
         this.status = {}
+        this.now = Date.now();
+        this.statusLoadedAt = 0;
 
     }
 
     async connectedCallback() {
         super.connectedCallback()
         this.loadStatus();
+        this._timer = setInterval(() => {
+            this.now = Date.now();
+        }, 1000);
+    }
+
+    disconnectedCallback() {
+        super.disconnectedCallback();
+        clearInterval(this._timer);
     }
 
     renderActions(workload, status) {
@@ -181,6 +192,10 @@ customElements.define('gw-workspace-workload', class extends LitElement {
         const statusKey = status ? status.state : undefined
         return html`
             <gw-button @click=${() => this.loadStatus()}>Status</gw-button>
+
+            ${status && status.idle_timeout_seconds
+                    ? html`<gw-button @click=${() => this.reset()}>Reset</gw-button>`
+                    : undefined}
 
             ${statusKey === "up" 
                     ? html`<gw-button danger @click=${() => this.stop()}>Stop</gw-button>`
@@ -200,6 +215,38 @@ customElements.define('gw-workspace-workload', class extends LitElement {
         `
     }
 
+    renderIdleBadge() {
+        const remaining = this.remainingSeconds();
+        if (remaining === null) {
+            return undefined;
+        }
+        return html`<gw-badge ?warn=${remaining <= 60}>Timeout in ${this.formatDuration(remaining)}</gw-badge>`;
+    }
+
+    remainingSeconds() {
+        if (!this.status
+                || this.status.idle_timeout_seconds === undefined
+                || this.status.idle_remaining_seconds === undefined) {
+            return null;
+        }
+        const elapsed = (this.now - this.statusLoadedAt) / 1000;
+        return Math.max(0, Math.round(this.status.idle_remaining_seconds - elapsed));
+    }
+
+    formatDuration(totalSeconds) {
+        const s = Math.max(0, Math.floor(totalSeconds));
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const sec = s % 60;
+        if (h > 0) {
+            return `${h}h ${m}m`;
+        }
+        if (m > 0) {
+            return `${m}m ${sec}s`;
+        }
+        return `${sec}s`;
+    }
+
     render() {
         return html`
             <h4>${this.workload.name}</h4>
@@ -209,7 +256,8 @@ customElements.define('gw-workspace-workload', class extends LitElement {
                         ? html`<gw-badge ok>UP</gw-badge>`
                         : this.status.state == "down"
                                 ? html`<gw-badge warn>Down</gw-badge>`
-                                : html`<gw-badge error>Unknown</gw-badge>`}\`
+                                : html`<gw-badge error>Unknown</gw-badge>`}
+                ${this.renderIdleBadge()}
                 <div slot="actions">
                     ${this.renderActions(this.workload, this.status)}
                 </div>
@@ -228,6 +276,18 @@ customElements.define('gw-workspace-workload', class extends LitElement {
             throw new Error(`HTTP ${response.status}`);
         }
         this.status = await response.json();
+        this.statusLoadedAt = Date.now();
+    }
+
+    async reset() {
+        const response = await fetch(`/api/workspace/${this.workspaceId}/workload/${this.workload.id}/reset`, {
+            method: "POST"
+        });
+        if (!response.ok) {
+            alert('Reset fehlgeschlagen')
+            throw new Error(`HTTP ${response.status}`);
+        }
+        this.loadStatus();
     }
 
     async remove() {

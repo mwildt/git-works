@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path"
 	"strings"
+	"time"
 	"uuid"
 
 	"gtihub.com/mwildt/git-works/pkg/actions"
@@ -37,9 +38,11 @@ type Service struct {
 }
 
 type WorkloadState struct {
-	Id    uuid.UUID `json:"id,omitempty"`
-	State string    `json:"state,omitempty"`
-	Port  int       `json:"port,omitempty"`
+	Id                   uuid.UUID `json:"id,omitempty"`
+	State                string    `json:"state,omitempty"`
+	Port                 int       `json:"port,omitempty"`
+	IdleTimeoutSeconds   int64     `json:"idle_timeout_seconds,omitempty"`
+	IdleRemainingSeconds int64     `json:"idle_remaining_seconds,omitempty"`
 }
 
 func NewService(
@@ -105,11 +108,11 @@ func (s *Service) WorkloadStatus(ctx context.Context, workload Workload) (Worklo
 		if err != nil {
 			return WorkloadState{}, err
 		}
-		return WorkloadState{
+		return withIdleTimeout(WorkloadState{
 			Id:    state.Id,
 			State: state.State,
 			Port:  state.Port,
-		}, nil
+		}, state.LastActivity), nil
 	case VscodeWorkloadConfiguration:
 		state, err := s.vscodeService.GetWorkloadState(ctx, vscode.VscodeCommand{
 			WorkloadId: workload.Id,
@@ -117,13 +120,46 @@ func (s *Service) WorkloadStatus(ctx context.Context, workload Workload) (Worklo
 		if err != nil {
 			return WorkloadState{}, err
 		}
-		return WorkloadState{
+		return withIdleTimeout(WorkloadState{
 			Id:    state.Id,
 			State: state.State,
 			Port:  state.Port,
-		}, nil
+		}, state.LastActivity), nil
 	}
 	return WorkloadState{}, NotFound
+}
+
+// withIdleTimeout ergaenzt den Status um das Idle-Timeout und die verbleibende
+// Zeit bis zum Timeout, sofern die letzte Aktivitaet bekannt ist.
+func withIdleTimeout(status WorkloadState, lastActivity time.Time) WorkloadState {
+	if lastActivity.IsZero() {
+		return status
+	}
+	timeout := IdleTimeout()
+	remaining := timeout - time.Since(lastActivity)
+	if remaining < 0 {
+		remaining = 0
+	}
+	status.IdleTimeoutSeconds = int64(timeout.Seconds())
+	status.IdleRemainingSeconds = int64(remaining.Seconds())
+	return status
+}
+
+// WorkloadReset setzt den Idle-Timer des Workloads zurueck (letzte Aktivitaet = jetzt).
+func (s *Service) WorkloadReset(ctx context.Context, workload Workload) error {
+	switch workload.Data.(type) {
+	case OpencodeWorkloadConfiguration:
+		s.opencodeService.TouchWorkload(ctx, opencode.OpencodeCommand{
+			WorkloadId: workload.Id,
+		})
+		return nil
+	case VscodeWorkloadConfiguration:
+		s.vscodeService.TouchWorkload(ctx, vscode.VscodeCommand{
+			WorkloadId: workload.Id,
+		})
+		return nil
+	}
+	return NotFound
 }
 
 func (s *Service) ProjectInit(ctx context.Context, workspace *Workspace, project Project) error {
