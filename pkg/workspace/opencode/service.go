@@ -116,16 +116,17 @@ func (service *Service) StartWorkload(ctx context.Context, command StartOpencode
 }
 
 type WorkloadState struct {
-	Id    uuid.UUID
-	State string
-	Port  int
+	Id           uuid.UUID
+	State        string
+	Port         int
+	LastActivity time.Time
 }
 
 func (service *Service) GetWorkloadState(ctx context.Context, command OpencodeCommand) (WorkloadState, error) {
 	// hier müssen wir jetzt erstmal schauen, ob es den workload gibt...
 	ocWorkloadConfig, ok := service.store.Get(ctx, command.WorkloadId)
 	if !ok {
-		return WorkloadState{command.WorkloadId, "absent", 0}, nil
+		return WorkloadState{Id: command.WorkloadId, State: "absent", Port: 0}, nil
 	}
 	params := map[string]string{
 		"workspace_id":     ocWorkloadConfig.Command.WorkspaceId.String(),
@@ -138,13 +139,17 @@ func (service *Service) GetWorkloadState(ctx context.Context, command OpencodeCo
 	res, err := service.actions.Send(context.Background(), "opencode.health", params)
 	if err != nil {
 		slog.Default().Warn("unable to run opencode.health", "error", err.Error())
-		return WorkloadState{command.WorkloadId, "down", 0}, nil
+		return WorkloadState{Id: command.WorkloadId, State: "down", Port: 0, LastActivity: ocWorkloadConfig.LastActivity}, nil
 	} else if res.StatusCode != 200 {
 		body, _ := io.ReadAll(res.Body)
 		slog.Default().Warn("status != 200 when running opencode.health", "status", res.StatusCode, "code", res.StatusCode, "body", string(body))
-		return WorkloadState{command.WorkloadId, "failure", 0}, nil
+		return WorkloadState{Id: command.WorkloadId, State: "failure", Port: 0, LastActivity: ocWorkloadConfig.LastActivity}, nil
 	}
-	return WorkloadState{command.WorkloadId, "up", ocWorkloadConfig.Port}, nil
+	return WorkloadState{Id: command.WorkloadId, State: "up", Port: ocWorkloadConfig.Port, LastActivity: ocWorkloadConfig.LastActivity}, nil
+}
+
+func (service *Service) TouchWorkload(ctx context.Context, command OpencodeCommand) {
+	service.store.Touch(ctx, command.WorkloadId)
 }
 
 func (service *Service) StopWorkload(ctx context.Context, command OpencodeCommand) error {

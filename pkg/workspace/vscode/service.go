@@ -106,15 +106,16 @@ func (service *Service) StartWorkload(ctx context.Context, command StartVscodeCo
 }
 
 type WorkloadState struct {
-	Id    uuid.UUID
-	State string
-	Port  int
+	Id           uuid.UUID
+	State        string
+	Port         int
+	LastActivity time.Time
 }
 
 func (service *Service) GetWorkloadState(ctx context.Context, command VscodeCommand) (WorkloadState, error) {
 	vsWorkloadConfig, ok := service.store.Get(ctx, command.WorkloadId)
 	if !ok {
-		return WorkloadState{command.WorkloadId, "absent", 0}, nil
+		return WorkloadState{Id: command.WorkloadId, State: "absent", Port: 0}, nil
 	}
 	params := map[string]string{
 		"workspaceId": vsWorkloadConfig.Command.WorkspaceId.String(),
@@ -125,13 +126,17 @@ func (service *Service) GetWorkloadState(ctx context.Context, command VscodeComm
 	res, err := service.actions.Send(context.Background(), "VSCODE_HEALTH", params)
 	if err != nil {
 		slog.Default().Warn("unable to run VSCODE_HEALTH", "error", err.Error())
-		return WorkloadState{command.WorkloadId, "down", 0}, nil
+		return WorkloadState{Id: command.WorkloadId, State: "down", Port: 0, LastActivity: vsWorkloadConfig.LastActivity}, nil
 	} else if res.StatusCode != 200 {
 		body, _ := io.ReadAll(res.Body)
 		slog.Default().Warn("status != 200 when running VSCODE_HEALTH", "status", res.StatusCode, "body", string(body))
-		return WorkloadState{command.WorkloadId, "failure", 0}, nil
+		return WorkloadState{Id: command.WorkloadId, State: "failure", Port: 0, LastActivity: vsWorkloadConfig.LastActivity}, nil
 	}
-	return WorkloadState{command.WorkloadId, "up", vsWorkloadConfig.Port}, nil
+	return WorkloadState{Id: command.WorkloadId, State: "up", Port: vsWorkloadConfig.Port, LastActivity: vsWorkloadConfig.LastActivity}, nil
+}
+
+func (service *Service) TouchWorkload(ctx context.Context, command VscodeCommand) {
+	service.store.Touch(ctx, command.WorkloadId)
 }
 
 func (service *Service) StopWorkload(ctx context.Context, command VscodeCommand) error {

@@ -395,6 +395,31 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 		writer.WriteHeader(http.StatusAccepted)
 	})))
 
+	api.HandleFunc("POST /api/workspace/{workspaceId}/workload/{workloadId}/reset", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		workspaceId, err := uuid.Parse(request.PathValue("workspaceId"))
+		if err != nil {
+			slog.Default().Warn("invalid ws id")
+			http.Error(writer, "invalid ws id", http.StatusBadRequest)
+			return
+		}
+		workloadId, err := uuid.Parse(request.PathValue("workloadId"))
+		if err != nil {
+			slog.Default().Warn("invalid workloadId")
+			http.Error(writer, "invalid workloadId", http.StatusBadRequest)
+			return
+		}
+		_, workload, err := ctrl.repo.WorkloadById(request.Context(), workspaceId, workloadId)
+		if err != nil {
+			sendError(writer, err)
+			return
+		}
+		if err := service.WorkloadReset(request.Context(), workload); err != nil {
+			sendError(writer, err)
+			return
+		}
+		writer.WriteHeader(http.StatusAccepted)
+	})))
+
 	api.HandleFunc("POST /api/workspace/{workspaceId}/workload/{workloadId}/activate", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		workspaceId, err := uuid.Parse(request.PathValue("workspaceId"))
 		if err != nil {

@@ -6,8 +6,15 @@ import (
 	"time"
 	"uuid"
 
+	"gtihub.com/mwildt/git-works/pkg/config"
 	"gtihub.com/mwildt/git-works/pkg/runtime"
 )
+
+// IdleTimeout liefert das konfigurierte Idle-Timeout fuer Workloads
+// (WORKLOAD_IDLE_TIMEOUT, Default 90 Minuten) an einer zentralen Stelle.
+func IdleTimeout() time.Duration {
+	return config.GetEnvDuration("WORKLOAD_IDLE_TIMEOUT", 90*time.Minute)
+}
 
 type IdleSource struct {
 	Activities func() []runtime.WorkloadActivity
