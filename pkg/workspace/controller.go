@@ -446,7 +446,7 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 		}
 		workspace, workload, err := ctrl.repo.WorkloadById(request.Context(), workspaceId, workloadId)
 		if err != nil {
-			http.Error(writer, "invalid workloadId", http.StatusBadRequest)
+			sendError(writer, err)
 			return
 		}
 
