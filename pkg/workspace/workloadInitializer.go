@@ -29,6 +29,8 @@ func (wi *WorkloadInitializer) Handle(ctx context.Context, envelope events.Envel
 			}
 			if err := workspace.CreateOpencodeWorkload(); err != nil {
 				return err
+			} else if err = workspace.CreateVscodeWorkload(); err != nil {
+				return err
 			} else if err = wi.repo.Save(ctx, workspace); err != nil {
 				return err
 			}

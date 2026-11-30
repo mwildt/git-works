@@ -109,7 +109,7 @@ Workspace-/Projekt-/Workload-API (authentifiziert):
 | Methode & Pfad | Beschreibung |
 |---|---|
 | `GET /api/workspace` | Workspaces auflisten |
-| `POST /api/workspace` | Workspace anlegen (optional `{"name": "..."}` im Body, ohne Name wird ein zufälliger erzeugt) |
+| `POST /api/workspace` | Workspace anlegen (optional `{"name": "..."}` im Body, ohne Name wird ein zufälliger erzeugt); dabei werden automatisch ein OpenCode- und ein VSCode-Workload erzeugt |
 | `GET /api/workspace/{workspaceId}` | Workspace-Detail |
 | `DELETE /api/workspace/{workspaceId}` | Workspace löschen |
 | `POST /api/workspace/{workspaceId}/init` | Workspace initialisieren |
