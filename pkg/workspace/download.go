@@ -107,7 +107,8 @@ func writeDirZip(dir string, w io.Writer) error {
 
 // ProjectPatch schreibt alle lokalen Aenderungen des Projekts gegen
 // origin/<branch> als git-Patch nach w: die Commits (origin/<branch>..HEAD)
-// als format-patch plus den Arbeitsstand (git diff HEAD).
+// als format-patch plus den kompletten Arbeitsstand inklusive untracked
+// files als Diff gegen HEAD.
 func (s *Service) ProjectPatch(ctx context.Context, workspace *Workspace, project Project, w io.Writer) error {
 	dir, err := resolveProjectDir(workspace, project)
 	if err != nil {

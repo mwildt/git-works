@@ -49,18 +49,7 @@ func TestProjectDownload(t *testing.T) {
 		}
 	})
 
-	t.Run("patch ohne lokale Aenderungen ist 404", func(t *testing.T) {
-		rec := fx.request(fx.alice.Id, http.MethodGet, patchTarget, nil)
-		if rec.Code != http.StatusNotFound {
-			t.Fatalf("expected 404, got %d: %s", rec.Code, rec.Body.String())
-		}
-	})
-
-	t.Run("patch enthaelt nur Arbeitsstand-Aenderungen als git diff", func(t *testing.T) {
-		projDir := filepath.Join(fx.dataDir, fx.workspaceId.String(), "workspace", "proj")
-		if err := os.WriteFile(filepath.Join(projDir, "README.md"), []byte("hello changed"), 0o644); err != nil {
-			t.Fatal(err)
-		}
+	t.Run("patch mit nur untracked Aenderungen enthaelt new-file-diff", func(t *testing.T) {
 		rec := fx.request(fx.alice.Id, http.MethodGet, patchTarget, nil)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
@@ -68,6 +57,24 @@ func TestProjectDownload(t *testing.T) {
 		cd := rec.Header().Get("Content-Disposition")
 		if !strings.Contains(cd, "attachment") || !strings.Contains(cd, "proj-main.patch") {
 			t.Errorf("unexpected Content-Disposition %q", cd)
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, "diff --git a/dirty.txt b/dirty.txt") || !strings.Contains(body, "new file mode") {
+			t.Errorf("patch enthaelt dirty.txt nicht als new-file-diff, body:\n%s", body)
+		}
+		if strings.Contains(body, "Subject: [PATCH]") {
+			t.Errorf("patch enthaelt unerwartet einen format-patch Subject, body:\n%s", body)
+		}
+	})
+
+	t.Run("patch enthaelt getrackte Arbeitsstand-Aenderungen als git diff", func(t *testing.T) {
+		projDir := filepath.Join(fx.dataDir, fx.workspaceId.String(), "workspace", "proj")
+		if err := os.WriteFile(filepath.Join(projDir, "README.md"), []byte("hello changed"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		rec := fx.request(fx.alice.Id, http.MethodGet, patchTarget, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 		}
 		body := rec.Body.String()
 		if !strings.Contains(body, "diff --git a/README.md") {
@@ -96,6 +103,19 @@ func TestProjectDownload(t *testing.T) {
 		}
 		if strings.Count(body, "diff --git a/README.md") < 2 {
 			t.Errorf("patch enthaelt README.md nicht in Commit- und Worktree-Diff, body:\n%s", body)
+		}
+	})
+
+	t.Run("patch ohne jegliche Aenderungen ist 404", func(t *testing.T) {
+		fxClean := newForeignAccessFixture(t)
+		projDir := filepath.Join(fxClean.dataDir, fxClean.workspaceId.String(), "workspace", "proj")
+		if err := os.Remove(filepath.Join(projDir, "dirty.txt")); err != nil {
+			t.Fatal(err)
+		}
+		target := fmt.Sprintf("/api/workspace/%s/project/%s/download/patch", fxClean.workspaceId, fxClean.projectId)
+		rec := fxClean.request(fxClean.alice.Id, http.MethodGet, target, nil)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("expected 404, got %d: %s", rec.Code, rec.Body.String())
 		}
 	})
 
