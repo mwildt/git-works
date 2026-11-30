@@ -161,7 +161,8 @@ customElements.define('gw-workspace-workload', class extends LitElement {
         status: {},
         workload: {},
         workspaceId: {},
-        now: {}
+        now: {},
+        waiting: { type: Boolean }
     };
 
     constructor() {
@@ -169,7 +170,7 @@ customElements.define('gw-workspace-workload', class extends LitElement {
         this.status = {}
         this.now = Date.now();
         this.statusLoadedAt = 0;
-
+        this.waiting = false;
     }
 
     async connectedCallback() {
@@ -183,6 +184,7 @@ customElements.define('gw-workspace-workload', class extends LitElement {
     disconnectedCallback() {
         super.disconnectedCallback();
         clearInterval(this._timer);
+        clearInterval(this._waitTimer);
     }
 
     renderActions(workload, status) {
@@ -209,7 +211,7 @@ customElements.define('gw-workspace-workload', class extends LitElement {
                     ? html`<gw-button primary @click=${() => this.open()}>Open</gw-button>`
                     : undefined}
             
-            ${statusKey != "up"
+            ${statusKey != "up" && !this.waiting
                 ? html`<gw-button @click=${() => this.run()}>Start</gw-button>`
                 : undefined}
         `
@@ -257,6 +259,7 @@ customElements.define('gw-workspace-workload', class extends LitElement {
                         : this.status.state == "down"
                                 ? html`<gw-badge warn>Down</gw-badge>`
                                 : html`<gw-badge error>Unknown</gw-badge>`}
+                ${this.waiting ? html`<gw-badge warn>Startet…</gw-badge>` : undefined}
                 ${this.renderIdleBadge()}
                 <div slot="actions">
                     ${this.renderActions(this.workload, this.status)}
@@ -320,7 +323,26 @@ customElements.define('gw-workspace-workload', class extends LitElement {
             bubbles: true,
             composed: true,
         }));
+        this.waitUntilUp();
+    }
+
+    async waitUntilUp() {
+        clearInterval(this._waitTimer);
+        this.waiting = true;
         this.loadStatus();
+        let tries = 0;
+        this._waitTimer = setInterval(async () => {
+            tries++;
+            try {
+                await this.loadStatus();
+            } catch {
+            }
+            if ((this.status && this.status.state === "up") || tries >= 60) {
+                clearInterval(this._waitTimer);
+                this._waitTimer = null;
+                this.waiting = false;
+            }
+        }, 2000);
     }
 
     async stop() {
