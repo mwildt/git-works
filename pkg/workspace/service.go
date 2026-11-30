@@ -154,6 +154,20 @@ func (s *Service) WorkloadStart(ctx context.Context, workspace *Workspace, workl
 	return errors.New("workload cnnot be started")
 }
 
+func (s *Service) KillUnknownWorkload(ctx context.Context, workloadType string, workloadId uuid.UUID) error {
+	switch workloadType {
+	case "opencode":
+		return s.opencodeService.KillUnknownWorkload(ctx, opencode.OpencodeCommand{
+			WorkloadId: workloadId,
+		})
+	case "vscode":
+		return s.vscodeService.KillUnknownWorkload(ctx, vscode.VscodeCommand{
+			WorkloadId: workloadId,
+		})
+	}
+	return nil
+}
+
 func (s *Service) WorkloadStop(ctx context.Context, workspace *Workspace, workload Workload) error {
 	switch workload.Data.(type) {
 	case OpencodeWorkloadConfiguration:

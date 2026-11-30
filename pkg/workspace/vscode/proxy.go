@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"strings"
 	"uuid"
+
+	"gtihub.com/mwildt/git-works/pkg/workspace/domain"
 )
 
 type ProxyManager struct {
@@ -23,9 +25,53 @@ func NewProxyManager(store *Store) *ProxyManager {
 	}
 }
 
+type WorkloadLookup interface {
+	WorkloadById(ctx context.Context, workspaceId uuid.UUID, workloadId uuid.UUID) (*domain.Workspace, domain.Workload, error)
+}
+
+// SetUp registriert den Sub-Path-Proxy des VSCode-Workloads. Im Gegensatz zu
+// opencode wird VSCode nicht als aktiver Workload auf "/" aktiviert, sondern
+// laeuft hinter einem Sub-Path der App ("/-/...").
+func (m *ProxyManager) SetUp(api *http.ServeMux, lookup WorkloadLookup) {
+	api.HandleFunc("/-/workspace/{workspaceId}/workload/{workloadId}/vscode/", func(writer http.ResponseWriter, request *http.Request) {
+		workspaceId, err := uuid.Parse(request.PathValue("workspaceId"))
+		if err != nil {
+			http.Error(writer, "invalid workspaceId", http.StatusBadRequest)
+			return
+		}
+
+		workloadId, err := uuid.Parse(request.PathValue("workloadId"))
+		if err != nil {
+			http.Error(writer, "invalid workloadId", http.StatusBadRequest)
+			return
+		}
+
+		_, workload, err := lookup.WorkloadById(request.Context(), workspaceId, workloadId)
+		if err != nil {
+			http.Error(writer, "invalid workloadId", http.StatusBadRequest)
+			return
+		}
+		if workload.Type != "VSCode" {
+			http.Error(writer, "not a vscode workload", http.StatusBadRequest)
+			return
+		}
+
+		prefix := fmt.Sprintf(
+			"/-/workspace/%s/workload/%s/vscode",
+			workspaceId.String(),
+			workloadId.String(),
+		)
+
+		proxy, ok := m.Proxy(request.Context(), workloadId, prefix)
+		if !ok {
+			http.Error(writer, "vscode workload is not running", http.StatusBadGateway)
+			return
+		}
+		proxy.ServeHTTP(writer, request)
+	})
+}
+
 // Proxy liefert einen Handler fuer den Sub-Path des Workloads (prefix).
-// Im Gegensatz zu opencode wird VSCode nicht als aktiver Workload auf "/"
-// aktiviert, sondern laeuft hinter einem Sub-Path der App ("/-/...").
 func (m *ProxyManager) Proxy(ctx context.Context, workloadId uuid.UUID, prefix string) (http.HandlerFunc, bool) {
 	runtimeConfig, ok := m.store.Get(ctx, workloadId)
 	if !ok {

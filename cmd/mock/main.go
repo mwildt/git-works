@@ -65,16 +65,11 @@ func main() {
 
 		if body.Variables["JOB"] == "WORKLOAD_STATE" {
 			cmd := exec.Command("sh", "-c", `
-    podman ps --format json --filter label=workload.type=opencode |
+    podman ps --format json --filter label=workload.id |
     curl -fsS -X POST \
         -H 'Content-Type: application/json' \
         --data-binary @- \
         http://localhost:8080/api/workload/state
-    podman ps --format json --filter label=workload.type=vscode |
-    curl -fsS -X POST \
-        -H 'Content-Type: application/json' \
-        --data-binary @- \
-        http://localhost:8080/api/vscode/workload/state
 `)
 
 			output, err := cmd.CombinedOutput()

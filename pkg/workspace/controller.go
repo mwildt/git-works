@@ -24,6 +24,16 @@ type CommitRequest struct {
 	Message string `json:"message"`
 }
 
+type Container struct {
+	Labels map[string]string `json:"Labels"`
+	Ports  []struct {
+		HostIP        string `json:"host_ip"`
+		HostPort      int    `json:"host_port"`
+		ContainerPort int    `json:"container_port"`
+		Protocol      string `json:"protocol"`
+	} `json:"Ports"`
+}
+
 type PushRequest struct {
 	Branch string `json:"branch"`
 }
@@ -35,6 +45,32 @@ func NewController(repo *Repository, service *Service, sessionManager *auth.Mana
 		sessionManager: sessionManager,
 		workspaceView:  workspaceView,
 	}, nil
+}
+
+func (ctrl *Controller) workloadState(writer http.ResponseWriter, request *http.Request) {
+	var containers []Container
+
+	if err := json.NewDecoder(request.Body).Decode(&containers); err != nil {
+		http.Error(writer, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	for _, container := range containers {
+		workloadId, ok := container.Labels["workload.id"]
+		if !ok {
+			continue
+		}
+		workloadType := container.Labels["workload.type"]
+		wlUuid, err := uuid.Parse(workloadId)
+		if err != nil {
+			slog.Default().Error("failed to parse workload id from request", slog.String("workloadId", workloadId))
+			continue
+		}
+		if err := ctrl.service.KillUnknownWorkload(request.Context(), workloadType, wlUuid); err != nil {
+			slog.Default().Error("failed to kill unknown workload", slog.String("workloadId", workloadId), slog.String("workloadType", workloadType), "error", err)
+		}
+	}
+	writer.WriteHeader(http.StatusOK)
 }
 
 func (ctrl *Controller) getWorksspace(w http.ResponseWriter, r *http.Request) {
@@ -51,6 +87,10 @@ func (ctrl *Controller) getWorksspace(w http.ResponseWriter, r *http.Request) {
 func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 
 	service := ctrl.service
+
+	// gemeinsamer Sync-Endpunkt fuer alle Workload-Typen (opencode, vscode):
+	// Container, die nicht mehr im Store sind, werden beendet
+	api.HandleFunc("POST /api/workload/state", ctrl.workloadState)
 
 	api.HandleFunc("GET /api/workspace", ctrl.sessionManager.Authenticated(http.HandlerFunc(ctrl.getWorksspace)))
 
