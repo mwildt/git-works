@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -188,28 +189,47 @@ func (g *Git) FormatPatch(dir string, branch string, w io.Writer) error {
 }
 
 // Patch schreibt alle lokalen Aenderungen gegen branch nach w: die Commits
-// (branch..HEAD) als format-patch und zusaetzlich den Arbeitsstand samt Index
-// (git diff HEAD). Untracked files sind nicht enthalten.
+// (branch..HEAD) als format-patch und zusaetzlich den kompletten Arbeitsstand
+// inklusive untracked files als Diff gegen HEAD.
 func (g *Git) Patch(dir string, branch string, w io.Writer) error {
 	if err := g.FormatPatch(dir, branch, w); err != nil {
 		return err
 	}
-	return g.Diff(dir, "HEAD", w)
+	return g.DiffWorktree(dir, w)
 }
 
-// Diff schreibt git diff <ref> (Arbeitsstand und Index gegen ref) nach w.
-func (g *Git) Diff(dir string, ref string, w io.Writer) error {
+// DiffWorktree schreibt den kompletten Arbeitsstand des Repos (inkl. untracked
+// files) als Diff gegen HEAD nach w. Ueber einen temporaeren Index bleibt der
+// reale Index des Repos unberuehrt.
+func (g *Git) DiffWorktree(dir string, w io.Writer) error {
 	if !isGitRepo(dir) {
 		return fmt.Errorf("unable to create diff, %s is not a git repo", dir)
 	}
-	cmd := exec.Command("git", "-C", dir, "diff", ref)
-	var stderr bytes.Buffer
-	cmd.Stdout = w
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("git diff %s failed: %s (%s)", ref, err.Error(), strings.TrimSpace(stderr.String()))
+	tmpDir, err := os.MkdirTemp("", "git-works-diff-")
+	if err != nil {
+		return err
 	}
-	return nil
+	defer os.RemoveAll(tmpDir)
+	env := append(os.Environ(), "GIT_INDEX_FILE="+filepath.Join(tmpDir, "index"))
+	run := func(stdout io.Writer, args ...string) error {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = env
+		var stderr bytes.Buffer
+		cmd.Stdout = stdout
+		cmd.Stderr = &stderr
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("git %s failed: %s (%s)", strings.Join(args, " "), err.Error(), strings.TrimSpace(stderr.String()))
+		}
+		return nil
+	}
+	if err := run(io.Discard, "read-tree", "HEAD"); err != nil {
+		return err
+	}
+	if err := run(io.Discard, "add", "-A", "--", "."); err != nil {
+		return err
+	}
+	return run(w, "-c", "core.quotepath=false", "diff", "--cached", "HEAD")
 }
 
 func currentBranch(dir string) (string, error) {
