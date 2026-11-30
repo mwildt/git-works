@@ -69,9 +69,12 @@ func (c VscodeWorkloadConfiguration) TargetUrl() (*url.URL, error) {
 	return url.Parse(fmt.Sprintf("http://%s:%d", c.Host, c.Port))
 }
 
-func NewWorkspace(owner string) *Workspace {
+func NewWorkspace(owner string, name string) *Workspace {
 	id := uuid.New()
-	name := misc.RandomName()
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = misc.RandomName()
+	}
 	return &Workspace{
 		Id:        id,
 		Owner:     owner,

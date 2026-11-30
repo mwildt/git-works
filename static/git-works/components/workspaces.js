@@ -1,6 +1,7 @@
 import { LitElement, html, css } from '../lit.js';
 import './atomic/button.js';
 import './atomic/error-message.js';
+import './atomic/input.js';
 import './commit-form.js';
 import {router} from './router.js'
 
@@ -17,7 +18,14 @@ customElements.define('gw-create-workspace', class extends LitElement {
         return html`
             <gw-dialog>
                 <h4>Neuen Workspace anlegen</h4>
-                <p>... Der name wird erstmal zufällig erzeugt.</p>
+                <gw-input
+                    .value=${this.model.name || ''}
+                    placeholder="z.B. mein-projekt"
+                    @input=${(e) => this.model = { ...this.model, name: e.target.value }}
+                >
+                    <span slot="label">Name (optional)</span>
+                </gw-input>
+                <p>Ohne Angabe wird ein zufälliger Name erzeugt.</p>
                 <div class="actions">
                     <gw-button @click=${() => this.submit()}>Hinzufügen</gw-button>
                     <gw-button type="secondary" @click=${() => this.model = undefined}>Abbrechen</gw-button>

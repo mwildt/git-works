@@ -109,7 +109,7 @@ Workspace-/Projekt-/Workload-API (authentifiziert):
 | Methode & Pfad | Beschreibung |
 |---|---|
 | `GET /api/workspace` | Workspaces auflisten |
-| `POST /api/workspace` | Workspace anlegen |
+| `POST /api/workspace` | Workspace anlegen (optional `{"name": "..."}` im Body, ohne Name wird ein zufälliger erzeugt) |
 | `GET /api/workspace/{workspaceId}` | Workspace-Detail |
 | `DELETE /api/workspace/{workspaceId}` | Workspace löschen |
 | `POST /api/workspace/{workspaceId}/init` | Workspace initialisieren |
