@@ -3,7 +3,8 @@ import { LitElement, html, css } from '../../lit.js';
 customElements.define('gw-button', class extends LitElement {
     static properties = {
         type: { type: String, reflect: true },
-        disabled: { type: Boolean, reflect: true }
+        disabled: { type: Boolean, reflect: true },
+        small: { type: Boolean, reflect: true }
     };
 
     static styles = css`
@@ -30,7 +31,15 @@ customElements.define('gw-button', class extends LitElement {
         button:hover:not(:disabled) {
             background-color: #43A047; /* dunkleres Grün */
         }
-    
+
+        :host([small]) button {
+            padding: 4px 10px;
+            font-size: 12px;
+            margin: 2px 1px;
+            border-radius: 6px;
+            box-shadow: none;
+        }
+
         :host([primary]) button {
             background-color: #e8f5e8;
             color: #2E7D32;

@@ -49,6 +49,25 @@ customElements.define('gw-workspace-project', class extends LitElement {
             flex-wrap: wrap;
             align-items: center;
         }
+        .project-line {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: nowrap;
+            min-width: 0;
+            overflow: hidden;
+        }
+        .project-name {
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .project-actions {
+            display: flex;
+            align-items: center;
+            flex-shrink: 0;
+        }
     `;
 
     constructor() {
@@ -72,9 +91,9 @@ customElements.define('gw-workspace-project', class extends LitElement {
             ? this.project.path.split('/').filter(part => part.length > 0).pop()
             : this.project.git_url;
         return html`
-            <h4 title=${this.project.git_url}>${name}</h4>
             <gw-row-footer>
-                <div class="badges">
+                <div class="project-line">
+                    <span class="project-name" title=${this.project.git_url}>${name}</span>
                     <gw-badge>${this.project.branch}</gw-badge>
                     ${this.status.status === 'initializing' && !this.status.initialized
                             ? html`<gw-badge warn>Initialisierung läuft…</gw-badge>`
@@ -91,13 +110,13 @@ customElements.define('gw-workspace-project', class extends LitElement {
                             : undefined}
                 </div>
 
-                <div slot="actions">
-                    <gw-button @click=${() => this.init()}>Init</gw-button>
-                    <gw-button @click=${() => this.showGit = true}>Git</gw-button>
+                <div slot="actions" class="project-actions">
+                    <gw-button small @click=${() => this.init()}>Init</gw-button>
+                    <gw-button small @click=${() => this.showGit = true}>Git</gw-button>
                     ${this.status.has_changes
-                            ? html`<gw-button danger @click=${() => this.commit = {}}>Commit</gw-button>`
+                            ? html`<gw-button small danger @click=${() => this.commit = {}}>Commit</gw-button>`
                             : undefined}
-                    <gw-button danger @click=${() => this.removeProject()}>Löschen</gw-button>
+                    <gw-button small danger @click=${() => this.removeProject()}>Löschen</gw-button>
                 </div>
             </gw-row-footer>
             
