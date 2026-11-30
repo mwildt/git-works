@@ -96,6 +96,7 @@ func (m *ProxyManager) Proxy(ctx context.Context, workloadId uuid.UUID, prefix s
 				}
 				out.URL.RawPath = ""
 				proxyRequest.SetURL(target)
+				proxyRequest.SetXForwarded()
 				out.Header.Set("Accept-Encoding", "identity")
 				out.Header.Set("X-Forwarded-Prefix", prefix)
 				slog.Default().Debug("pass request to downstream host", "path", out.URL.Path, "url", target.String())
