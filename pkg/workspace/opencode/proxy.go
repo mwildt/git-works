@@ -40,6 +40,8 @@ func (m *ProxyManager) Proxy(ctx context.Context, workloadId uuid.UUID) (http.Ha
 	}
 
 	return func(writer http.ResponseWriter, request *http.Request) {
+		m.store.Touch(ctx, workloadId)
+
 		// Zuerst lokale Dateien prüfen
 		path := request.URL.Path
 

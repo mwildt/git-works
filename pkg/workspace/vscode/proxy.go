@@ -79,6 +79,8 @@ func (m *ProxyManager) Proxy(ctx context.Context, workloadId uuid.UUID, prefix s
 	}
 
 	return func(writer http.ResponseWriter, request *http.Request) {
+		m.store.Touch(ctx, workloadId)
+
 		target, err := url.Parse(runtimeConfig.UpstreamUrl())
 		if err != nil {
 			slog.Default().Warn("invalid vscode workload target url", "error", err)
