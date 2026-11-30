@@ -115,7 +115,7 @@ customElements.define('gw-login', class extends LitElement {
                 ${this.mode === 'oidc' && this.methods.oidc ? html`
                     <p>Melde dich mit deinem GitLab-Account an. Du wirst zu GitLab weitergeleitet.</p>
                     <div class="actions">
-                        <gw-button ?disabled=${this.loading} @click=${this.sso}>
+                        <gw-button icon="key" ?disabled=${this.loading} @click=${this.sso}>
                             ${this.loading ? 'Weiterleitung...' : 'Mit GitLab anmelden'}
                         </gw-button>
                     </div>
@@ -125,7 +125,7 @@ customElements.define('gw-login', class extends LitElement {
                         <span slot="label">Access Token</span>
                     </gw-input>
                     <div class="actions">
-                        <gw-button ?disabled=${this.loading} @click=${this.submit}>
+                        <gw-button icon="right-to-bracket" ?disabled=${this.loading} @click=${this.submit}>
                             ${this.loading ? 'Anmelden...' : 'Anmelden'}
                         </gw-button>
                     </div>

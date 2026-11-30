@@ -13,7 +13,7 @@ customElements.define('gw-create-workspace', class extends LitElement {
 
     render() {
         if (this.model === undefined) {
-            return html`<gw-button @click=${() => this.start()}>Workspace anlegen</gw-button>`
+            return html`<gw-button icon="plus" @click=${() => this.start()}>Workspace anlegen</gw-button>`
         }
         return html`
             <gw-dialog>
@@ -27,8 +27,8 @@ customElements.define('gw-create-workspace', class extends LitElement {
                 </gw-input>
                 <p>Ohne Angabe wird ein zufälliger Name erzeugt.</p>
                 <div class="actions">
-                    <gw-button @click=${() => this.submit()}>Hinzufügen</gw-button>
-                    <gw-button type="secondary" @click=${() => this.model = undefined}>Abbrechen</gw-button>
+                    <gw-button icon="plus" @click=${() => this.submit()}>Hinzufügen</gw-button>
+                    <gw-button type="secondary" icon="xmark" @click=${() => this.model = undefined}>Abbrechen</gw-button>
                 </div>
             </gw-dialog>
         `;

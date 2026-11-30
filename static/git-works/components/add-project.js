@@ -100,7 +100,7 @@ customElements.define('gw-add-project', class extends LitElement {
 
     render() {
         if (this.model === undefined) {
-            return html`<gw-button @click=${() => this.start()}>Projekt hinzufüegen</gw-button>`
+            return html`<gw-button icon="plus" @click=${() => this.start()}>Projekt hinzufüegen</gw-button>`
         }
 
         return html`
@@ -135,7 +135,7 @@ customElements.define('gw-add-project', class extends LitElement {
                                     : undefined}
                             </div>
                             ${this.nextPage > 0
-                                ? html`<gw-button type="secondary" ?disabled=${this.loading} @click=${() => this.loadMore()}>Mehr laden</gw-button>`
+                                ? html`<gw-button type="secondary" icon="angle-down" ?disabled=${this.loading} @click=${() => this.loadMore()}>Mehr laden</gw-button>`
                                 : undefined}
                         `}
                 </div>
@@ -163,8 +163,8 @@ customElements.define('gw-add-project', class extends LitElement {
                         </div>`
                         : undefined}
                 <div class="actions">
-                    <gw-button type="secondary" @click=${() => this.model = undefined}>Abbrechen</gw-button>
-                    ${this.valid() ? html`<gw-button primary @click=${() => this.submit()}>Hinzufügen</gw-button>` : undefined}
+                    <gw-button type="secondary" icon="xmark" @click=${() => this.model = undefined}>Abbrechen</gw-button>
+                    ${this.valid() ? html`<gw-button primary icon="plus" @click=${() => this.submit()}>Hinzufügen</gw-button>` : undefined}
                 </div>
             </gw-modal>
         `;

@@ -1,10 +1,12 @@
 import { LitElement, html, css } from '../../lit.js';
+import './icon.js';
 
 customElements.define('gw-button', class extends LitElement {
     static properties = {
         type: { type: String, reflect: true },
         disabled: { type: Boolean, reflect: true },
-        small: { type: Boolean, reflect: true }
+        small: { type: Boolean, reflect: true },
+        icon: { type: String }
     };
 
     static styles = css`
@@ -19,7 +21,9 @@ customElements.define('gw-button', class extends LitElement {
             padding: 10px 20px;
             text-align: center;
             text-decoration: none;
-            display: inline-block;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
             font-size: 14px;
             margin: 4px 2px;
             cursor: pointer;
@@ -70,6 +74,7 @@ customElements.define('gw-button', class extends LitElement {
         return html`
             <button 
                 ?disabled=${this.disabled}>
+                ${this.icon ? html`<gw-icon name=${this.icon}></gw-icon>` : undefined}
                 <slot></slot>
             </button>
         `;

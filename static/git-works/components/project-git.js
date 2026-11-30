@@ -113,11 +113,11 @@ customElements.define('gw-project-git', class extends LitElement {
             
             <div class="actions">
 
-                ${commits.length > 0 ? html`<gw-button primary @click=${() => this.handlePush()}>Push</gw-button>` : undefined}
-                ${this.commitMessage.length > 0 ? html`<gw-button primary @click=${() => this.handleCommit()}>Commit</gw-button>` : undefined}
-                ${this.commitMessage.length > 0 && this.commitBranch.length > 0 ? html`<gw-button primary @click=${() => this.handleCommitPush()}>Commit & Push</gw-button>` : undefined}
+                ${commits.length > 0 ? html`<gw-button primary icon="upload" @click=${() => this.handlePush()}>Push</gw-button>` : undefined}
+                ${this.commitMessage.length > 0 ? html`<gw-button primary icon="check" @click=${() => this.handleCommit()}>Commit</gw-button>` : undefined}
+                ${this.commitMessage.length > 0 && this.commitBranch.length > 0 ? html`<gw-button primary icon="paper-plane" @click=${() => this.handleCommitPush()}>Commit & Push</gw-button>` : undefined}
                 
-                <gw-button type="secondary" @click=${() => this.cancel()}>Abbrechen</gw-button>
+                <gw-button type="secondary" icon="xmark" @click=${() => this.cancel()}>Abbrechen</gw-button>
                 
             </div>
         `;

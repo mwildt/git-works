@@ -111,12 +111,12 @@ customElements.define('gw-workspace-project', class extends LitElement {
                 </div>
 
                 <div slot="actions" class="project-actions">
-                    <gw-button small @click=${() => this.init()}>Init</gw-button>
-                    <gw-button small @click=${() => this.showGit = true}>Git</gw-button>
+                    <gw-button small icon="download" @click=${() => this.init()}>Init</gw-button>
+                    <gw-button small icon="code-branch" @click=${() => this.showGit = true}>Git</gw-button>
                     ${this.status.has_changes
-                            ? html`<gw-button small danger @click=${() => this.commit = {}}>Commit</gw-button>`
+                            ? html`<gw-button small danger icon="check" @click=${() => this.commit = {}}>Commit</gw-button>`
                             : undefined}
-                    <gw-button small danger @click=${() => this.removeProject()}>Löschen</gw-button>
+                    <gw-button small danger icon="trash" @click=${() => this.removeProject()}>Löschen</gw-button>
                 </div>
             </gw-row-footer>
             
@@ -229,26 +229,26 @@ customElements.define('gw-workspace-workload', class extends LitElement {
         }
         const statusKey = status ? status.state : undefined
         return html`
-            <gw-button @click=${() => this.loadStatus()}>Status</gw-button>
+            <gw-button icon="arrows-rotate" @click=${() => this.loadStatus()}>Status</gw-button>
 
             ${status && status.idle_timeout_seconds
-                    ? html`<gw-button @click=${() => this.reset()}>Reset</gw-button>`
+                    ? html`<gw-button icon="rotate-right" @click=${() => this.reset()}>Reset</gw-button>`
                     : undefined}
 
             ${statusKey === "up" 
-                    ? html`<gw-button danger @click=${() => this.stop()}>Stop</gw-button>`
+                    ? html`<gw-button danger icon="stop" @click=${() => this.stop()}>Stop</gw-button>`
                     : undefined}
             
             ${workload.type === "OpenCode" && statusKey === "up"
-                ? html`<gw-button primary @click=${() => this.activate()}>Activate</gw-button>`
+                ? html`<gw-button primary icon="power-off" @click=${() => this.activate()}>Activate</gw-button>`
                 : undefined}
 
             ${workload.type === "VSCode" && statusKey === "up"
-                    ? html`<gw-button primary @click=${() => this.open()}>Open</gw-button>`
+                    ? html`<gw-button primary icon="up-right-from-square" @click=${() => this.open()}>Open</gw-button>`
                     : undefined}
             
             ${statusKey != "up" && !this.waiting
-                ? html`<gw-button @click=${() => this.run()}>Start</gw-button>`
+                ? html`<gw-button icon="play" @click=${() => this.run()}>Start</gw-button>`
                 : undefined}
         `
     }

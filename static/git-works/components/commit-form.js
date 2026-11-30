@@ -80,10 +80,12 @@ customElements.define('gw-commit-form', class extends LitElement {
                     : undefined}
                 <div class="commit-form-actions">
                     <gw-button
+                        icon="check"
                         .disabled=${this.committing || !this.commitMessage}
                         @click=${() => this.dispatchCommit()}
                     >${this.committing ? 'Commite...' : 'Commit'}</gw-button>
                     <gw-button
+                        icon="upload"
                         .disabled=${this.committing}
                         @click=${() => this.dispatchPush()}
                     >${this.committing ? 'Pushe...' : 'Push'}</gw-button>
