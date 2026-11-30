@@ -105,8 +105,9 @@ func writeDirZip(dir string, w io.Writer) error {
 	return zw.Close()
 }
 
-// ProjectPatch schreibt die lokalen Commits des Projekts (origin/<branch>..HEAD)
-// als git-Patch (format-patch/mbox) nach w.
+// ProjectPatch schreibt alle lokalen Aenderungen des Projekts gegen
+// origin/<branch> als git-Patch nach w: die Commits (origin/<branch>..HEAD)
+// als format-patch plus den Arbeitsstand (git diff HEAD).
 func (s *Service) ProjectPatch(ctx context.Context, workspace *Workspace, project Project, w io.Writer) error {
 	dir, err := resolveProjectDir(workspace, project)
 	if err != nil {
@@ -119,7 +120,7 @@ func (s *Service) ProjectPatch(ctx context.Context, workspace *Workspace, projec
 	if project.Branch == "" {
 		branch = "HEAD"
 	}
-	return s.gitClient.FormatPatch(dir, branch, w)
+	return s.gitClient.Patch(dir, branch, w)
 }
 
 func projectBaseName(project Project) string {

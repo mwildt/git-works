@@ -49,21 +49,18 @@ func TestProjectDownload(t *testing.T) {
 		}
 	})
 
-	t.Run("patch ohne lokale Commits ist 404", func(t *testing.T) {
+	t.Run("patch ohne lokale Aenderungen ist 404", func(t *testing.T) {
 		rec := fx.request(fx.alice.Id, http.MethodGet, patchTarget, nil)
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("expected 404, got %d: %s", rec.Code, rec.Body.String())
 		}
 	})
 
-	t.Run("patch enthaelt lokale Commits als format-patch", func(t *testing.T) {
+	t.Run("patch enthaelt nur Arbeitsstand-Aenderungen als git diff", func(t *testing.T) {
 		projDir := filepath.Join(fx.dataDir, fx.workspaceId.String(), "workspace", "proj")
-		if err := os.WriteFile(filepath.Join(projDir, "committed.txt"), []byte("committed"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(projDir, "README.md"), []byte("hello changed"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		runGit(t, projDir, "add", "-A")
-		runGit(t, projDir, "commit", "-m", "lokale Aenderung")
-
 		rec := fx.request(fx.alice.Id, http.MethodGet, patchTarget, nil)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
@@ -73,11 +70,32 @@ func TestProjectDownload(t *testing.T) {
 			t.Errorf("unexpected Content-Disposition %q", cd)
 		}
 		body := rec.Body.String()
+		if !strings.Contains(body, "diff --git a/README.md") {
+			t.Errorf("patch enthaelt kein diff --git a/README.md, body:\n%s", body)
+		}
+		if strings.Contains(body, "Subject: [PATCH]") {
+			t.Errorf("patch enthaelt unerwartet einen format-patch Subject, body:\n%s", body)
+		}
+	})
+
+	t.Run("patch enthaelt Commits und Arbeitsstand", func(t *testing.T) {
+		projDir := filepath.Join(fx.dataDir, fx.workspaceId.String(), "workspace", "proj")
+		runGit(t, projDir, "add", "-A")
+		runGit(t, projDir, "commit", "-m", "lokale Aenderung")
+		if err := os.WriteFile(filepath.Join(projDir, "README.md"), []byte("hello changed again"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		rec := fx.request(fx.alice.Id, http.MethodGet, patchTarget, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+		}
+		body := rec.Body.String()
 		if !strings.Contains(body, "Subject: [PATCH] lokale Aenderung") {
 			t.Errorf("patch enthaelt keinen format-patch Subject, body:\n%s", body)
 		}
-		if !strings.Contains(body, "diff --git") {
-			t.Errorf("patch enthaelt kein diff --git, body:\n%s", body)
+		if strings.Count(body, "diff --git a/README.md") < 2 {
+			t.Errorf("patch enthaelt README.md nicht in Commit- und Worktree-Diff, body:\n%s", body)
 		}
 	})
 

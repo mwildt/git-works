@@ -187,6 +187,31 @@ func (g *Git) FormatPatch(dir string, branch string, w io.Writer) error {
 	return nil
 }
 
+// Patch schreibt alle lokalen Aenderungen gegen branch nach w: die Commits
+// (branch..HEAD) als format-patch und zusaetzlich den Arbeitsstand samt Index
+// (git diff HEAD). Untracked files sind nicht enthalten.
+func (g *Git) Patch(dir string, branch string, w io.Writer) error {
+	if err := g.FormatPatch(dir, branch, w); err != nil {
+		return err
+	}
+	return g.Diff(dir, "HEAD", w)
+}
+
+// Diff schreibt git diff <ref> (Arbeitsstand und Index gegen ref) nach w.
+func (g *Git) Diff(dir string, ref string, w io.Writer) error {
+	if !isGitRepo(dir) {
+		return fmt.Errorf("unable to create diff, %s is not a git repo", dir)
+	}
+	cmd := exec.Command("git", "-C", dir, "diff", ref)
+	var stderr bytes.Buffer
+	cmd.Stdout = w
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("git diff %s failed: %s (%s)", ref, err.Error(), strings.TrimSpace(stderr.String()))
+	}
+	return nil
+}
+
 func currentBranch(dir string) (string, error) {
 	output, err := exec.Command("git", "-C", dir, "rev-parse", "--abbrev-ref", "HEAD").Output()
 	if err != nil {

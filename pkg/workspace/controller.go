@@ -362,7 +362,7 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 				return
 			}
 			if buf.Len() == 0 {
-				sendErrorMessage(writer, http.StatusNotFound, "keine lokalen Commits zum Patchen vorhanden")
+				sendErrorMessage(writer, http.StatusNotFound, "keine lokalen Änderungen zum Patchen vorhanden")
 				return
 			}
 			writer.Header().Set("Content-Type", "text/plain; charset=utf-8")
