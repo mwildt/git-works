@@ -16,6 +16,8 @@ type (
 	WorkspaceDeleted        = domain.WorkspaceDeleted
 	ProjectCreated          = domain.ProjectCreated
 	ProjectDeleted          = domain.ProjectDeleted
+	ProjectInitialized      = domain.ProjectInitialized
+	ProjectInitFailed       = domain.ProjectInitFailed
 	OpencodeWorkloadCreated = domain.OpencodeWorkloadCreated
 	OpencodeWorkloadDeleted = domain.OpencodeWorkloadDeleted
 	SSHWorkloadCreated      = domain.SSHWorkloadCreated
@@ -29,6 +31,11 @@ const (
 	EventTypeDeleted                 = domain.EventTypeDeleted
 	ProjectEventTypeCreated          = domain.ProjectEventTypeCreated
 	ProjectEventTypeDeleted          = domain.ProjectEventTypeDeleted
+	ProjectEventTypeInitialized      = domain.ProjectEventTypeInitialized
+	ProjectEventTypeInitFailed       = domain.ProjectEventTypeInitFailed
+	ProjectStatusInitializing        = domain.ProjectStatusInitializing
+	ProjectStatusReady               = domain.ProjectStatusReady
+	ProjectStatusError               = domain.ProjectStatusError
 	OpencodeWorkloadEventTypeCreated = domain.OpencodeWorkloadEventTypeCreated
 	OpencodeWorkloadEventTypeDeleted = domain.OpencodeWorkloadEventTypeDeleted
 	SSHWorkloadEventTypeCreated      = domain.SSHWorkloadEventTypeCreated

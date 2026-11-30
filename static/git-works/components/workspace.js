@@ -76,9 +76,14 @@ customElements.define('gw-workspace-project', class extends LitElement {
             <gw-row-footer>
                 <div class="badges">
                     <gw-badge>${this.project.branch}</gw-badge>
-                    ${this.status.initialized
-                            ? html`<gw-badge ok>Initialisiert</gw-badge>`
-                            : html`<gw-badge warn>Nicht initialisiert</span>`}
+                    ${this.status.status === 'initializing' && !this.status.initialized
+                            ? html`<gw-badge warn>Initialisierung läuft…</gw-badge>`
+                            : this.status.initialized
+                                    ? html`<gw-badge ok>Initialisiert</gw-badge>`
+                                    : html`<gw-badge warn>Nicht initialisiert</span>`}
+                    ${this.status.status === 'error'
+                            ? html`<gw-badge error>Initialisierung fehlgeschlagen</gw-badge>`
+                            : undefined}
                     ${this.status.initialized
                             ? (this.status.has_changes
                                     ? html`<gw-badge warn>Änderungen vorhanden</span>`
@@ -119,6 +124,9 @@ customElements.define('gw-workspace-project', class extends LitElement {
             throw new Error(`HTTP ${response.status}`);
         }
         this.status = await response.json();
+        if (this.status.status === 'initializing' && !this.status.initialized) {
+            setTimeout(() => this.loadStatus(), 2000);
+        }
     }
 
     async init() {

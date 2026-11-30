@@ -31,6 +31,8 @@ func NewRepository(file string, dispatcher *events.Dispatcher) (*Repository, err
 		EventTypeDeleted:                 func() events.DomainEvent { return &WorkspaceDeleted{} },
 		ProjectEventTypeCreated:          func() events.DomainEvent { return &ProjectCreated{} },
 		ProjectEventTypeDeleted:          func() events.DomainEvent { return &ProjectDeleted{} },
+		ProjectEventTypeInitialized:      func() events.DomainEvent { return &ProjectInitialized{} },
+		ProjectEventTypeInitFailed:       func() events.DomainEvent { return &ProjectInitFailed{} },
 		OpencodeWorkloadEventTypeCreated: func() events.DomainEvent { return &OpencodeWorkloadCreated{} },
 		OpencodeWorkloadEventTypeDeleted: func() events.DomainEvent { return &OpencodeWorkloadDeleted{} },
 		SSHWorkloadEventTypeCreated:      func() events.DomainEvent { return &SSHWorkloadCreated{} },

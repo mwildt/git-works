@@ -14,12 +14,20 @@ const (
 	EventTypeDeleted                 = "deleted"
 	ProjectEventTypeCreated          = "project.created"
 	ProjectEventTypeDeleted          = "project.deleted"
+	ProjectEventTypeInitialized      = "project.initialized"
+	ProjectEventTypeInitFailed       = "project.init_failed"
 	OpencodeWorkloadEventTypeCreated = "opencode.created"
 	OpencodeWorkloadEventTypeDeleted = "opencode.deleted"
 	SSHWorkloadEventTypeCreated      = "ssh.created"
 	SSHWorkloadEventTypeDeleted      = "ssh.deleted"
 	VscodeWorkloadEventTypeCreated   = "vscode.created"
 	VscodeWorkloadEventTypeDeleted   = "vscode.deleted"
+)
+
+const (
+	ProjectStatusInitializing = "initializing"
+	ProjectStatusReady        = "ready"
+	ProjectStatusError        = "error"
 )
 
 type WorkspaceCreated struct {
@@ -59,6 +67,23 @@ type ProjectDeleted struct {
 
 func (e ProjectDeleted) EventType() string {
 	return ProjectEventTypeDeleted
+}
+
+type ProjectInitialized struct {
+	Id uuid.UUID `json:"id"`
+}
+
+func (e ProjectInitialized) EventType() string {
+	return ProjectEventTypeInitialized
+}
+
+type ProjectInitFailed struct {
+	Id    uuid.UUID `json:"id"`
+	Error string    `json:"error,omitempty"`
+}
+
+func (e ProjectInitFailed) EventType() string {
+	return ProjectEventTypeInitFailed
 }
 
 type OpencodeWorkloadCreated struct {

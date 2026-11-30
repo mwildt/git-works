@@ -584,6 +584,7 @@ type ProjectResponse struct {
 	Path   string    `json:"path,omitempty"`
 	GitUrl string    `json:"git_url,omitempty"`
 	Branch string    `json:"branch,omitempty"`
+	Status string    `json:"status,omitempty"`
 }
 
 type WorkspaceResponse struct {
@@ -610,6 +611,7 @@ func ToWorkspaceResponse(workspace *Workspace) WorkspaceResponse {
 			Path:   project.Path,
 			GitUrl: project.GitUrl,
 			Branch: project.Branch,
+			Status: project.Status,
 		})
 	}
 	for _, workload := range workspace.Workloads {

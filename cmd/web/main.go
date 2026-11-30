@@ -128,6 +128,9 @@ func main() {
 		workspaceInit := workspaces.NewWorkloadInitializer(workspaceRepo)
 		dispatcher.RegisterFunc(workspaceInit.Handle)
 
+		projectCreateListener := workspaces.NewProjectCreateListener(workspaceRepo, gitClient, tokenProvider)
+		dispatcher.RegisterFunc(projectCreateListener.Handle)
+
 		workspaceService := workspaces.NewService(workspaceRepo, gitClient, opencodeActions, tokenProvider, opencodeService, vscodeService)
 
 		if workspaceController, err := workspaces.NewController(workspaceRepo, workspaceService, sessionManager, workspaceView); err != nil {

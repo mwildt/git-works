@@ -22,6 +22,7 @@ import (
 
 type ProjectStatus struct {
 	ProjectId     uuid.UUID    `json:"project_id"`
+	Status        string       `json:"status"`
 	Initialized   bool         `json:"initialized"`
 	HasChanges    bool         `json:"has_changes"`
 	CurrentBranch string       `json:"current_branch"`
@@ -91,6 +92,7 @@ func (s *Service) ProjectStatus(_ context.Context, workspace *Workspace, project
 	}
 	return ProjectStatus{
 		ProjectId:     project.Id,
+		Status:        project.Status,
 		Initialized:   isGitRepo(projectDir),
 		CurrentBranch: currentBranch(projectDir),
 		HasChanges:    hasGitChanges(projectDir),
@@ -167,7 +169,17 @@ func (s *Service) ProjectInit(ctx context.Context, workspace *Workspace, project
 	if err != nil {
 		return Forbidden
 	}
-	return project.Init(token, s.gitClient, workspace.WorkspaceDir())
+	if err := project.Init(token, s.gitClient, workspace.WorkspaceDir()); err != nil {
+		workspace.ProjectInitFailedById(project.Id, err.Error())
+		if saveErr := s.repo.Save(ctx, workspace); saveErr != nil {
+			slog.Default().Error("unable to save project init failed", "projectId", project.Id, "error", saveErr)
+		}
+		return err
+	}
+	if !workspace.ProjectInitializedById(project.Id) {
+		return NotFound
+	}
+	return s.repo.Save(ctx, workspace)
 }
 
 func (s *Service) WorkloadStart(ctx context.Context, workspace *Workspace, workload Workload) error {

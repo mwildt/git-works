@@ -62,6 +62,7 @@ type (
 		Path   string    `json:"path,omitempty"`
 		GitUrl string    `json:"git_url,omitempty"`
 		Branch string    `json:"branch,omitempty"`
+		Status string    `json:"status,omitempty"`
 	}
 )
 
@@ -128,6 +129,26 @@ func (workspace *Workspace) AddProject(path string, gitUrl string, branch string
 
 func (workspace *Workspace) DeleteProjectById(value uuid.UUID) bool {
 	event := &ProjectDeleted{Id: value}
+	workspace.apply(event)
+	workspace.events = append(workspace.events, event)
+	return true
+}
+
+func (workspace *Workspace) ProjectInitializedById(value uuid.UUID) bool {
+	if _, ok := workspace.ProjectById(value); !ok {
+		return false
+	}
+	event := &ProjectInitialized{Id: value}
+	workspace.apply(event)
+	workspace.events = append(workspace.events, event)
+	return true
+}
+
+func (workspace *Workspace) ProjectInitFailedById(value uuid.UUID, reason string) bool {
+	if _, ok := workspace.ProjectById(value); !ok {
+		return false
+	}
+	event := &ProjectInitFailed{Id: value, Error: reason}
 	workspace.apply(event)
 	workspace.events = append(workspace.events, event)
 	return true
@@ -211,7 +232,22 @@ func (workspace *Workspace) apply(event DomainEvent) {
 			Path:   e.Path,
 			GitUrl: e.GitUrl,
 			Branch: e.Branch,
+			Status: ProjectStatusInitializing,
 		})
+
+	case *ProjectInitialized:
+		for i := range workspace.Projects {
+			if workspace.Projects[i].Id == e.Id {
+				workspace.Projects[i].Status = ProjectStatusReady
+			}
+		}
+
+	case *ProjectInitFailed:
+		for i := range workspace.Projects {
+			if workspace.Projects[i].Id == e.Id {
+				workspace.Projects[i].Status = ProjectStatusError
+			}
+		}
 
 	case *ProjectDeleted:
 		projects := make([]Project, 0, len(workspace.Projects))
