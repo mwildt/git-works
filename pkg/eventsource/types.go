@@ -12,22 +12,27 @@ import (
 var ErrNotFound = errors.New("aggregate not found")
 
 type (
-	// Aggregate is an event-sourced aggregate root. Implementations rebuild
-	// their state via Apply and collect uncommitted events via PendingEvents.
+	// Aggregate is an event-sourced aggregate root. Its state is rebuilt by
+	// a Builder; the aggregate itself only exposes its uncommitted events.
 	Aggregate interface {
-		Apply(event events.DomainEvent)
 		PendingEvents() []events.DomainEvent
 		ClearPendingEvents()
 	}
+
+	// Builder rebuilds an aggregate from the events stored in the log.
+	Builder interface {
+		Apply(event events.DomainEvent)
+		Build() Aggregate
+	}
+
+	// BuilderFactory creates a new Builder for an aggregate type.
+	BuilderFactory func() Builder
 
 	// Deleted is implemented by aggregates that support deletion. Load
 	// returns ErrNotFound once the aggregate was deleted.
 	Deleted interface {
 		Deleted() bool
 	}
-
-	// AggregateFactory creates a new, empty aggregate instance.
-	AggregateFactory func() Aggregate
 
 	// EventFactory creates a new, empty event instance for deserialization.
 	EventFactory func() events.DomainEvent

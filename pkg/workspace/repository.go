@@ -21,12 +21,28 @@ type Repository struct {
 
 var _ eventsource.Aggregate = (*Workspace)(nil)
 
+type workspaceBuilder struct {
+	workspace *Workspace
+}
+
+func newWorkspaceBuilder() eventsource.Builder {
+	return &workspaceBuilder{workspace: &Workspace{}}
+}
+
+func (b *workspaceBuilder) Apply(event events.DomainEvent) {
+	b.workspace.apply(event)
+}
+
+func (b *workspaceBuilder) Build() eventsource.Aggregate {
+	return b.workspace
+}
+
 func NewRepository(file string, dispatcher *events.Dispatcher) (*Repository, error) {
 	store, err := eventsource.NewRepository(file, dispatcher)
 	if err != nil {
 		return nil, err
 	}
-	if err := store.RegisterAggregateType(AggregateType, func() eventsource.Aggregate { return &Workspace{} }); err != nil {
+	if err := store.RegisterAggregateType(AggregateType, newWorkspaceBuilder); err != nil {
 		return nil, err
 	}
 	eventTypes := map[string]eventsource.EventFactory{

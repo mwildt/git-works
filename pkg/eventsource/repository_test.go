@@ -35,6 +35,13 @@ type (
 		pending []events.DomainEvent
 	}
 
+	alphaBuilder struct {
+		aggregate *alpha
+	}
+	betaBuilder struct {
+		aggregate *beta
+	}
+
 	collector struct {
 		envelopes []events.Envelope
 	}
@@ -44,25 +51,35 @@ func (e *alphaCreated) EventType() string { return "alpha.created" }
 func (e *alphaDeleted) EventType() string { return "alpha.deleted" }
 func (e *betaCreated) EventType() string  { return "beta.created" }
 
-func (a *alpha) Apply(event events.DomainEvent) {
+func newAlphaBuilder() Builder { return &alphaBuilder{aggregate: &alpha{}} }
+
+func (b *alphaBuilder) Apply(event events.DomainEvent) {
 	switch e := event.(type) {
 	case *alphaCreated:
-		a.id = e.Id
-		a.name = e.Name
+		b.aggregate.id = e.Id
+		b.aggregate.name = e.Name
 	case *alphaDeleted:
-		a.deleted = true
+		b.aggregate.deleted = true
 	}
 }
+
+func (b *alphaBuilder) Build() Aggregate { return b.aggregate }
+
 func (a *alpha) PendingEvents() []events.DomainEvent { return a.pending }
 func (a *alpha) ClearPendingEvents()                 { a.pending = nil }
 func (a *alpha) Deleted() bool                       { return a.deleted }
 
-func (b *beta) Apply(event events.DomainEvent) {
+func newBetaBuilder() Builder { return &betaBuilder{aggregate: &beta{}} }
+
+func (b *betaBuilder) Apply(event events.DomainEvent) {
 	if e, ok := event.(*betaCreated); ok {
-		b.id = e.Id
-		b.title = e.Title
+		b.aggregate.id = e.Id
+		b.aggregate.title = e.Title
 	}
 }
+
+func (b *betaBuilder) Build() Aggregate { return b.aggregate }
+
 func (b *beta) PendingEvents() []events.DomainEvent { return b.pending }
 func (b *beta) ClearPendingEvents()                 { b.pending = nil }
 
@@ -77,10 +94,10 @@ func newTestRepository(t *testing.T, file string, dispatcher *events.Dispatcher)
 	if err != nil {
 		t.Fatalf("Error creating repository: %s", err)
 	}
-	if err := repo.RegisterAggregateType("alpha", func() Aggregate { return &alpha{} }); err != nil {
+	if err := repo.RegisterAggregateType("alpha", newAlphaBuilder); err != nil {
 		t.Fatalf("Error registering aggregate type: %s", err)
 	}
-	if err := repo.RegisterAggregateType("beta", func() Aggregate { return &beta{} }); err != nil {
+	if err := repo.RegisterAggregateType("beta", newBetaBuilder); err != nil {
 		t.Fatalf("Error registering aggregate type: %s", err)
 	}
 	eventTypes := map[string]EventFactory{
@@ -190,7 +207,7 @@ func TestMultipleAggregateTypes(t *testing.T) {
 func TestDuplicateRegistration(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "events.log")
 	repo := newTestRepository(t, file, events.NewDispatcher())
-	if err := repo.RegisterAggregateType("alpha", func() Aggregate { return &alpha{} }); err == nil {
+	if err := repo.RegisterAggregateType("alpha", newAlphaBuilder); err == nil {
 		t.Error("Expected error registering duplicate aggregate type")
 	}
 	if err := repo.RegisterEventType("alpha.created", func() events.DomainEvent { return &alphaCreated{} }); err == nil {

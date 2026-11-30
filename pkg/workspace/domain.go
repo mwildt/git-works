@@ -119,14 +119,14 @@ func (workspace *Workspace) addProject(path string, gitUrl string, branch string
 		GitUrl: gitUrl,
 		Branch: branch,
 	}
-	workspace.Apply(event)
+	workspace.apply(event)
 	workspace.events = append(workspace.events, event)
 	return nil
 }
 
 func (workspace *Workspace) deleteProjectById(value uuid.UUID) bool {
 	event := &ProjectDeleted{Id: value}
-	workspace.Apply(event)
+	workspace.apply(event)
 	workspace.events = append(workspace.events, event)
 	return true
 }
@@ -147,14 +147,14 @@ func (workspace *Workspace) deleteWorkloadById(value uuid.UUID) bool {
 				// Default to opencode for backwards compatibility
 				event = &OpencodeWorkloadDeleted{Id: value}
 			}
-			workspace.Apply(event)
+			workspace.apply(event)
 			workspace.events = append(workspace.events, event)
 			return true
 		}
 	}
 	// If workload not found, default to opencode for backwards compatibility
 	event := &OpencodeWorkloadDeleted{Id: value}
-	workspace.Apply(event)
+	workspace.apply(event)
 	workspace.events = append(workspace.events, event)
 	return true
 }
@@ -195,7 +195,7 @@ func (workspace *Workspace) HasOwner(owner string) bool {
 	return workspace.Owner == owner
 }
 
-func (workspace *Workspace) Apply(event DomainEvent) {
+func (workspace *Workspace) apply(event DomainEvent) {
 	switch e := event.(type) {
 	case *WorkspaceCreated:
 		workspace.Id = e.Id
@@ -306,7 +306,7 @@ func (workspace *Workspace) CreateOpencodeWorkload() error {
 			AuthPassword: "password",
 		},
 	}
-	workspace.Apply(event)
+	workspace.apply(event)
 	workspace.events = append(workspace.events, event)
 	return nil
 }
@@ -321,7 +321,7 @@ func (workspace *Workspace) CreateSshWorkload() error {
 			Key: "workspaces_ssh_" + id.String()[0:10],
 		},
 	}
-	workspace.Apply(event)
+	workspace.apply(event)
 	workspace.events = append(workspace.events, event)
 	return nil
 
@@ -339,7 +339,7 @@ func (workspace *Workspace) CreateVscodeWorkload() error {
 			Password: "change-me-in-production",
 		},
 	}
-	workspace.Apply(event)
+	workspace.apply(event)
 	workspace.events = append(workspace.events, event)
 	return nil
 }

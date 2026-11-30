@@ -21,11 +21,11 @@ type (
 	// Repository is a generic event-sourcing repository backed by an
 	// append-only log file. Multiple aggregate types can be registered on
 	// the same repository; each aggregate type is loaded via its own
-	// AggregateFactory.
+	// Builder.
 	Repository struct {
 		log        *eventlog
 		dispatcher *events.Dispatcher
-		aggregates map[string]AggregateFactory
+		builders   map[string]BuilderFactory
 		eventTypes map[string]EventFactory
 	}
 )
@@ -41,18 +41,18 @@ func NewRepository(file string, dispatcher *events.Dispatcher) (*Repository, err
 			appender: appender,
 		},
 		dispatcher: dispatcher,
-		aggregates: map[string]AggregateFactory{},
+		builders:   map[string]BuilderFactory{},
 		eventTypes: map[string]EventFactory{},
 	}, nil
 }
 
 // RegisterAggregateType registers an aggregate type name together with the
-// factory used to rebuild aggregates of that type during Load.
-func (repo *Repository) RegisterAggregateType(aggregateType string, factory AggregateFactory) error {
-	if _, ok := repo.aggregates[aggregateType]; ok {
+// BuilderFactory used to rebuild aggregates of that type during Load.
+func (repo *Repository) RegisterAggregateType(aggregateType string, factory BuilderFactory) error {
+	if _, ok := repo.builders[aggregateType]; ok {
 		return fmt.Errorf("aggregate type %q already registered", aggregateType)
 	}
-	repo.aggregates[aggregateType] = factory
+	repo.builders[aggregateType] = factory
 	return nil
 }
 
@@ -91,11 +91,11 @@ func (repo *Repository) Replay() error {
 // stored in the log. It returns ErrNotFound if no events exist for the id or
 // if the aggregate was deleted.
 func (repo *Repository) Load(_ context.Context, aggregateType string, aggregateId uuid.UUID) (Aggregate, error) {
-	factory, ok := repo.aggregates[aggregateType]
+	factory, ok := repo.builders[aggregateType]
 	if !ok {
 		return nil, fmt.Errorf("unknown aggregate type %q", aggregateType)
 	}
-	aggregate := factory()
+	builder := factory()
 	found := false
 	scan, err := storage.NewFileScanner(repo.log.file)
 	if err != nil {
@@ -113,7 +113,7 @@ func (repo *Repository) Load(_ context.Context, aggregateType string, aggregateI
 		if envelope.aggregateType != "" && envelope.aggregateType != aggregateType {
 			return nil
 		}
-		aggregate.Apply(envelope.event)
+		builder.Apply(envelope.event)
 		found = true
 		return nil
 	})); err != nil && err != io.EOF {
@@ -122,6 +122,7 @@ func (repo *Repository) Load(_ context.Context, aggregateType string, aggregateI
 	if !found {
 		return nil, ErrNotFound
 	}
+	aggregate := builder.Build()
 	if deleted, ok := aggregate.(Deleted); ok && deleted.Deleted() {
 		return nil, ErrNotFound
 	}
