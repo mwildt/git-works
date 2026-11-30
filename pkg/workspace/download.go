@@ -47,6 +47,18 @@ func (s *Service) ProjectZip(ctx context.Context, workspace *Workspace, project 
 	if err != nil {
 		return err
 	}
+	return writeDirZip(dir, w)
+}
+
+// WorkspaceZip schreibt das gesamte Workspace-Verzeichnis (alle Projekte,
+// jeweils ohne .git) als ZIP-Archiv nach w.
+func (s *Service) WorkspaceZip(ctx context.Context, workspace *Workspace, w io.Writer) error {
+	return writeDirZip(workspace.WorkspaceDir(), w)
+}
+
+// writeDirZip zippt das Verzeichnis dir rekursiv nach w, ohne .git-Verzeichnisse
+// und nicht-regulaere Dateien (z.B. Symlinks).
+func writeDirZip(dir string, w io.Writer) error {
 	zw := zip.NewWriter(w)
 	walkErr := filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
 		if err != nil {

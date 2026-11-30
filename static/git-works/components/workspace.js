@@ -1,4 +1,5 @@
 import { LitElement, html, css } from '../lit.js';
+import { fetchDownload } from '../download.js';
 import './atomic/button.js';
 import './atomic/icon.js';
 import './atomic/error-message.js';
@@ -213,40 +214,10 @@ customElements.define('gw-workspace-project', class extends LitElement {
 
     async download(format) {
         this.showDownload = false;
-        const url = `/api/workspace/${this.workspaceId}/project/${this.project.id}/download/${format}`;
-        const response = await fetch(url);
-        if (!response.ok) {
-            let message = `Download fehlgeschlagen (HTTP ${response.status})`;
-            try {
-                const text = (await response.text()).trim();
-                if (text) {
-                    message = text;
-                }
-            } catch {
-            }
-            alert(message);
-            return;
-        }
-        const blob = await response.blob();
-        const disposition = response.headers.get('Content-Disposition') || '';
-        let filename = `project.${format}`;
-        const star = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
-        if (star) {
-            filename = decodeURIComponent(star[1]);
-        } else {
-            const plain = /filename="?([^";]+)"?/i.exec(disposition);
-            if (plain) {
-                filename = plain[1];
-            }
-        }
-        const objectUrl = URL.createObjectURL(blob);
-        const anchor = document.createElement('a');
-        anchor.href = objectUrl;
-        anchor.download = filename;
-        document.body.appendChild(anchor);
-        anchor.click();
-        anchor.remove();
-        URL.revokeObjectURL(objectUrl);
+        await fetchDownload(
+            `/api/workspace/${this.workspaceId}/project/${this.project.id}/download/${format}`,
+            `project.${format}`
+        );
     }
 
     async loadStatus() {
@@ -568,6 +539,15 @@ customElements.define('gw-workspace', class extends LitElement {
             color: #555;
             margin-top: 16px;
         }
+        .workspace-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .workspace-header h2 {
+            margin: 0;
+        }
     `;
 
     static properties = {
@@ -607,8 +587,11 @@ customElements.define('gw-workspace', class extends LitElement {
         }
 
         return html`
-            <h2>${this.workspace.name}</h2>
-           
+            <div class="workspace-header">
+                <h2>${this.workspace.name}</h2>
+                <gw-button small icon="download" @click=${() => this.downloadZip()}>Workspace als ZIP</gw-button>
+            </div>
+
             <div>
                 Owner ${this.workspace.owner}, am: ${this.workspace.created}
             </div>
@@ -668,6 +651,10 @@ customElements.define('gw-workspace', class extends LitElement {
                     ${this.renderProjectTree(child, depth + 1)}`
                 : undefined}
         `);
+    }
+
+    async downloadZip() {
+        await fetchDownload(`/api/workspace/${this.workspaceId}/download/zip`, 'workspace.zip');
     }
 
     async reload() {

@@ -358,6 +358,11 @@ func TestForeignAccessIsDenied(t *testing.T) {
 		assertDenied(t, http.MethodGet, target, fx.request(m, http.MethodGet, target, nil))
 	})
 
+	t.Run("GET /api/workspace/{workspaceId}/download/zip", func(t *testing.T) {
+		target := fmt.Sprintf("/api/workspace/%s/download/zip", ws)
+		assertDenied(t, http.MethodGet, target, fx.request(m, http.MethodGet, target, nil))
+	})
+
 	t.Run("GET /api/workspace/{workspaceId}/workload/{workloadId}/status", func(t *testing.T) {
 		target := fmt.Sprintf("/api/workspace/%s/workload/%s/status", ws, oc)
 		assertDenied(t, http.MethodGet, target, fx.request(m, http.MethodGet, target, nil))
