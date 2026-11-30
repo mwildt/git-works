@@ -43,6 +43,12 @@ customElements.define('gw-workspace-project', class extends LitElement {
             font-family: monospace;
             color: #555;
         }
+        .badges {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
     `;
 
     constructor() {
@@ -62,15 +68,14 @@ customElements.define('gw-workspace-project', class extends LitElement {
 
     render() {
 
+        const name = this.project.path
+            ? this.project.path.split('/').filter(part => part.length > 0).pop()
+            : this.project.git_url;
         return html`
-            <h4>${this.project.git_url} &#8594 ${this.project.path} </h4>
-            <pre>${JSON.stringify(this.project)}</pre>
+            <h4 title=${this.project.git_url}>${name}</h4>
             <gw-row-footer>
-                <div>
-                    <div> branch: ${this.project.branch} 
-                        | path: ${this.project.path} 
-                        | ${this.project.id}
-                    </div>
+                <div class="badges">
+                    <gw-badge>${this.project.branch}</gw-badge>
                     ${this.status.initialized
                             ? html`<gw-badge ok>Initialisiert</gw-badge>`
                             : html`<gw-badge warn>Nicht initialisiert</span>`}
@@ -79,11 +84,6 @@ customElements.define('gw-workspace-project', class extends LitElement {
                                     ? html`<gw-badge warn>Änderungen vorhanden</span>`
                                     : html`<gw-badge ok>Keine Änderungen</gw-badge >`)
                             : undefined}
-                    
-                    ${this.status.initialized
-                           ? html`<gw-badge>Current-Branch: ${this.status.current_branch}</span>`
-                           : undefined}
-                    
                 </div>
 
                 <div slot="actions">
@@ -156,6 +156,15 @@ customElements.define('gw-workspace-project', class extends LitElement {
 })
 
 customElements.define('gw-workspace-workload', class extends LitElement {
+
+    static styles = css`
+        .badges {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+    `;
 
     static properties = {
         status: {},
@@ -251,16 +260,17 @@ customElements.define('gw-workspace-workload', class extends LitElement {
 
     render() {
         return html`
-            <h4>${this.workload.name}</h4>
-            <pre>${JSON.stringify(this.workload)}</pre>
+            <h4>${this.workload.type}</h4>
             <gw-row-footer>
-                ${this.status && this.status.state == "up"
-                        ? html`<gw-badge ok>UP</gw-badge>`
-                        : this.status.state == "down"
-                                ? html`<gw-badge warn>Down</gw-badge>`
-                                : html`<gw-badge error>Unknown</gw-badge>`}
-                ${this.waiting ? html`<gw-badge warn>Startet…</gw-badge>` : undefined}
-                ${this.renderIdleBadge()}
+                <div class="badges">
+                    ${this.status && this.status.state == "up"
+                            ? html`<gw-badge ok>UP</gw-badge>`
+                            : this.status.state == "down"
+                                    ? html`<gw-badge warn>Down</gw-badge>`
+                                    : html`<gw-badge error>Unknown</gw-badge>`}
+                    ${this.waiting ? html`<gw-badge warn>Startet…</gw-badge>` : undefined}
+                    ${this.renderIdleBadge()}
+                </div>
                 <div slot="actions">
                     ${this.renderActions(this.workload, this.status)}
                 </div>
@@ -385,6 +395,14 @@ customElements.define('gw-workspace-workload', class extends LitElement {
 })
 
 customElements.define('gw-workspace', class extends LitElement {
+    static styles = css`
+        .dir {
+            font-weight: 600;
+            color: #555;
+            margin-top: 16px;
+        }
+    `;
+
     static properties = {
         workspaceId: {},
         workspace: {},
@@ -440,9 +458,7 @@ customElements.define('gw-workspace', class extends LitElement {
                 <h3>Projekte</h3>
                 <gw-add-project .workspaceId=${this.workspace.id}></gw-add-project>
                 ${this.workspace.projects.length > 0 
-                    ? this.workspace.projects.map(project => html`<gw-row>
-                            <gw-workspace-project .workspaceId=${this.workspace.id} .project=${project}></gw-workspace-project>
-                        </gw-row>`)
+                    ? this.renderProjectTree(this.buildProjectTree(this.workspace.projects), 0)
                     : html`<a>Bisher sind keine Projekte vorhanden.</a>`}
             </div>
         `;
@@ -450,6 +466,41 @@ customElements.define('gw-workspace', class extends LitElement {
 
     closeCommitForm() {
         this.commitProject = null;
+    }
+
+    buildProjectTree(projects) {
+        const root = { name: '', project: undefined, children: [] };
+        const sorted = [...projects].sort((a, b) => a.path.localeCompare(b.path));
+        for (const project of sorted) {
+            const parts = project.path.split('/').filter(part => part.length > 0);
+            let node = root;
+            for (const part of parts) {
+                let child = node.children.find(c => c.name === part);
+                if (!child) {
+                    child = { name: part, project: undefined, children: [] };
+                    node.children.push(child);
+                }
+                node = child;
+            }
+            node.project = project;
+        }
+        return root;
+    }
+
+    renderProjectTree(node, depth) {
+        return node.children.map(child => html`
+            ${child.project !== undefined
+                ? html`<gw-row style="margin-left: ${depth * 24}px">
+                        <gw-workspace-project .workspaceId=${this.workspace.id} .project=${child.project}></gw-workspace-project>
+                    </gw-row>`
+                : undefined}
+            ${child.children.length > 0
+                ? html`${child.project === undefined
+                        ? html`<div class="dir" style="margin-left: ${depth * 24}px">${child.name}/</div>`
+                        : undefined}
+                    ${this.renderProjectTree(child, depth + 1)}`
+                : undefined}
+        `);
     }
 
     async reload() {
