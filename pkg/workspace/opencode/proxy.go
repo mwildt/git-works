@@ -71,6 +71,8 @@ func (m *ProxyManager) Proxy(ctx context.Context, workloadId uuid.UUID) (http.Ha
 		proxy := &httputil.ReverseProxy{
 			Rewrite: func(proxyRequest *httputil.ProxyRequest) {
 				proxyRequest.SetURL(target)
+				proxyRequest.Out.Host = proxyRequest.In.Host
+				proxyRequest.SetXForwarded()
 				proxyRequest.Out.SetBasicAuth(runtimeConfig.Username, runtimeConfig.Password)
 				proxyRequest.Out.Header.Set("Accept-Encoding", "identity")
 				slog.Default().Debug("pass reqeuest to downstream host", "path", path, "url", target.String())
