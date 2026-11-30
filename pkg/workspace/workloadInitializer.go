@@ -23,7 +23,7 @@ func (wi *WorkloadInitializer) Handle(ctx context.Context, envelope events.Envel
 	switch envelope.Event().(type) {
 	case *WorkspaceCreated:
 		if workspace, err := wi.repo.LoadById(ctx, envelope.AggregateId()); err == nil {
-			if err := os.MkdirAll(workspace.workspaceDir(), os.ModePerm); err != nil {
+			if err := os.MkdirAll(workspace.WorkspaceDir(), os.ModePerm); err != nil {
 				slog.Default().Error("failed to create workspace directory", "error", err)
 				return err
 			}
