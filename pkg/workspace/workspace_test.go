@@ -9,6 +9,7 @@ import (
 
 	"gtihub.com/mwildt/git-works/pkg/auth"
 	"gtihub.com/mwildt/git-works/pkg/events"
+	"gtihub.com/mwildt/git-works/pkg/workspace/domain"
 )
 
 type EventCollector []events.Envelope
@@ -88,7 +89,7 @@ func TestAggregateRepo(t *testing.T) {
 			t.Fatalf("Error creating repository: %s", err)
 		}
 
-		ws := NewWorkspace("malte")
+		ws := domain.NewWorkspace("malte")
 
 		err = repo.Save(ctx, ws)
 		if err != nil {
@@ -122,7 +123,7 @@ func TestAggregateRepo(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Error creating repository: %s", err)
 		}
-		ws := NewWorkspace("malte")
+		ws := domain.NewWorkspace("malte")
 		err = repo.Save(ctx, ws)
 		if err != nil {
 			t.Fatalf("Error saving workspace: %s", err)

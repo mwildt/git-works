@@ -9,32 +9,13 @@ import (
 	"gtihub.com/mwildt/git-works/pkg/auth"
 	"gtihub.com/mwildt/git-works/pkg/events"
 	"gtihub.com/mwildt/git-works/pkg/eventsource"
+	"gtihub.com/mwildt/git-works/pkg/workspace/domain"
 )
 
 const AggregateType = "workspace"
 
-type DomainEvent = events.DomainEvent
-
 type Repository struct {
 	store *eventsource.Repository
-}
-
-var _ eventsource.Aggregate = (*Workspace)(nil)
-
-type workspaceBuilder struct {
-	workspace *Workspace
-}
-
-func newWorkspaceBuilder() eventsource.Builder {
-	return &workspaceBuilder{workspace: &Workspace{}}
-}
-
-func (b *workspaceBuilder) Apply(event events.DomainEvent) {
-	b.workspace.apply(event)
-}
-
-func (b *workspaceBuilder) Build() eventsource.Aggregate {
-	return b.workspace
 }
 
 func NewRepository(file string, dispatcher *events.Dispatcher) (*Repository, error) {
@@ -42,7 +23,7 @@ func NewRepository(file string, dispatcher *events.Dispatcher) (*Repository, err
 	if err != nil {
 		return nil, err
 	}
-	if err := store.RegisterAggregateType(AggregateType, newWorkspaceBuilder); err != nil {
+	if err := store.RegisterAggregateType(AggregateType, domain.NewBuilder); err != nil {
 		return nil, err
 	}
 	eventTypes := map[string]eventsource.EventFactory{

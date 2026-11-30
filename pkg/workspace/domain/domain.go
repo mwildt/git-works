@@ -1,4 +1,4 @@
-package workspace
+package domain
 
 import (
 	"fmt"
@@ -10,7 +10,6 @@ import (
 	"uuid"
 
 	"gtihub.com/mwildt/git-works/pkg/config"
-	events2 "gtihub.com/mwildt/git-works/pkg/events"
 	"gtihub.com/mwildt/git-works/pkg/git"
 	"gtihub.com/mwildt/git-works/pkg/gitlab"
 	"gtihub.com/mwildt/git-works/pkg/misc"
@@ -99,7 +98,7 @@ func (p Project) Init(token gitlab.Token, client *git.Git, workspace string) err
 	return client.Clone(token, p.GitUrl, path.Join(workspace, p.Path), p.Branch)
 }
 
-func (workspace *Workspace) addProject(path string, gitUrl string, branch string) error {
+func (workspace *Workspace) AddProject(path string, gitUrl string, branch string) error {
 
 	for _, project := range workspace.Projects {
 		if project.Path == path {
@@ -124,7 +123,7 @@ func (workspace *Workspace) addProject(path string, gitUrl string, branch string
 	return nil
 }
 
-func (workspace *Workspace) deleteProjectById(value uuid.UUID) bool {
+func (workspace *Workspace) DeleteProjectById(value uuid.UUID) bool {
 	event := &ProjectDeleted{Id: value}
 	workspace.apply(event)
 	workspace.events = append(workspace.events, event)
@@ -135,7 +134,7 @@ func (workspace *Workspace) deleteWorkloadById(value uuid.UUID) bool {
 	// Find the workload to determine its type
 	for _, workload := range workspace.Workloads {
 		if workload.Id == value {
-			var event events2.DomainEvent
+			var event DomainEvent
 			switch workload.Type {
 			case "OpenCode":
 				event = &OpencodeWorkloadDeleted{Id: value}
@@ -159,16 +158,16 @@ func (workspace *Workspace) deleteWorkloadById(value uuid.UUID) bool {
 	return true
 }
 
-func (workspace *Workspace) baseDir() string {
+func (workspace *Workspace) BaseDir() string {
 	return path.Join(
 		config.GetEnv("DATA_DIR", "./data"),
 		workspace.Id.String(),
 	)
 }
 
-func (workspace *Workspace) workspaceDir() string {
+func (workspace *Workspace) WorkspaceDir() string {
 	return path.Join(
-		workspace.baseDir(),
+		workspace.BaseDir(),
 		"workspace",
 	)
 }

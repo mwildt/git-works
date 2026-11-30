@@ -14,6 +14,7 @@ import (
 	"gtihub.com/mwildt/git-works/pkg/auth"
 	"gtihub.com/mwildt/git-works/pkg/git"
 	"gtihub.com/mwildt/git-works/pkg/gitlab"
+	"gtihub.com/mwildt/git-works/pkg/workspace/domain"
 	"gtihub.com/mwildt/git-works/pkg/workspace/opencode"
 )
 
@@ -61,8 +62,8 @@ func (s *Service) Create(ctx context.Context) (*Workspace, error) {
 		return nil, Forbidden
 	}
 
-	workspace := NewWorkspace(owner)
-	if err := os.MkdirAll(workspace.workspaceDir(), os.ModePerm); err != nil {
+	workspace := domain.NewWorkspace(owner)
+	if err := os.MkdirAll(workspace.WorkspaceDir(), os.ModePerm); err != nil {
 		slog.Default().Error("failed to create workspace directory", "error", err)
 	}
 
@@ -74,7 +75,7 @@ func (s *Service) Create(ctx context.Context) (*Workspace, error) {
 }
 
 func (s *Service) ProjectStatus(_ context.Context, workspace *Workspace, project Project) (ProjectStatus, error) {
-	projectDir := path.Join(workspace.workspaceDir(), project.Path)
+	projectDir := path.Join(workspace.WorkspaceDir(), project.Path)
 	// den branch zu bestimmenen ist eigentlich deutlich komplizietrer....
 	commits, err := s.gitClient.CommitsAhead(projectDir, "origin/"+project.Branch)
 	if err != nil {
@@ -114,7 +115,7 @@ func (s *Service) ProjectInit(ctx context.Context, workspace *Workspace, project
 	if err != nil {
 		return Forbidden
 	}
-	return project.Init(token, s.gitClient, workspace.workspaceDir())
+	return project.Init(token, s.gitClient, workspace.WorkspaceDir())
 }
 
 func (s *Service) WorkloadStart(ctx context.Context, workspace *Workspace, workload Workload) error {
@@ -123,7 +124,7 @@ func (s *Service) WorkloadStart(ctx context.Context, workspace *Workspace, workl
 		return s.opencodeService.StartWorkload(ctx, opencode.StartOpencodeCommand{
 			WorkloadId:  workload.Id,
 			WorkspaceId: workload.WorkspaceId,
-			Basedir:     workspace.baseDir(),
+			Basedir:     workspace.BaseDir(),
 		})
 	}
 	return errors.New("workload cnnot be started")
@@ -151,7 +152,7 @@ func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
 	}
 
 	go func() {
-		workspacePath := workspace.baseDir()
+		workspacePath := workspace.BaseDir()
 		err := os.RemoveAll(workspacePath)
 		if err != nil {
 			slog.Default().Error("unable to remove workspace directory", "error", err)
@@ -166,14 +167,14 @@ func (s *Service) DeleteProject(ctx context.Context, workspaceId uuid.UUID, proj
 		return err
 	}
 
-	if ok := workspace.deleteProjectById(projectId); !ok {
+	if ok := workspace.DeleteProjectById(projectId); !ok {
 		return err
 	}
 	if err := s.repo.Save(ctx, workspace); err != nil {
 		return err
 	}
 	go func() {
-		workspacePath := workspace.workspaceDir()
+		workspacePath := workspace.WorkspaceDir()
 		dataPath := path.Join(workspacePath, project.Path)
 		err := os.RemoveAll(dataPath)
 		if err != nil {
@@ -189,7 +190,7 @@ func (s *Service) ProjectCommit(ctx context.Context, workspaceId uuid.UUID, proj
 		return err
 	}
 	slog.Default().Info("commit", "workspaceId", workspaceId, "projectId", projectId)
-	return s.gitClient.Commit(path.Join(workspace.workspaceDir(), project.Path), request.Message)
+	return s.gitClient.Commit(path.Join(workspace.WorkspaceDir(), project.Path), request.Message)
 }
 
 func (s *Service) ProjectPush(ctx context.Context, workspaceId uuid.UUID, projectId uuid.UUID, request PushRequest) error {
@@ -202,7 +203,7 @@ func (s *Service) ProjectPush(ctx context.Context, workspaceId uuid.UUID, projec
 		return Forbidden
 	}
 	slog.Default().Info("push", "workspaceId", workspaceId, "projectId", projectId, "branch", request.Branch)
-	return s.gitClient.Push(token, path.Join(workspace.workspaceDir(), project.Path), request.Branch)
+	return s.gitClient.Push(token, path.Join(workspace.WorkspaceDir(), project.Path), request.Branch)
 }
 
 func (s *Service) ProjectCommitPush(ctx context.Context, workspaceId uuid.UUID, projectId uuid.UUID, request CommitRequest) error {
@@ -215,7 +216,7 @@ func (s *Service) ProjectCommitPush(ctx context.Context, workspaceId uuid.UUID, 
 		return Forbidden
 	}
 	slog.Default().Info("commit push", "workspaceId", workspaceId, "projectId", projectId)
-	return s.gitClient.CommitAndPush(token, path.Join(workspace.workspaceDir(), project.Path), request.Message, "HEAD")
+	return s.gitClient.CommitAndPush(token, path.Join(workspace.WorkspaceDir(), project.Path), request.Message, "HEAD")
 }
 
 func isGitRepo(dir string) bool {

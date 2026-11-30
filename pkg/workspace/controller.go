@@ -128,7 +128,7 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			sendError(writer, err)
 			return
 		}
-		if err := workspace.addProject(project.Path, project.Project.GitUrl, project.Branch.Name); err != nil {
+		if err := workspace.AddProject(project.Path, project.Project.GitUrl, project.Branch.Name); err != nil {
 			sendError(writer, err)
 			return
 		}

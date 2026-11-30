@@ -1,9 +1,13 @@
-package workspace
+package domain
 
 import (
 	"time"
 	"uuid"
+
+	"gtihub.com/mwildt/git-works/pkg/events"
 )
+
+type DomainEvent = events.DomainEvent
 
 const (
 	EventTypeCreated                 = "created"
