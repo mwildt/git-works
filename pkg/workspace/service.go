@@ -60,13 +60,13 @@ func NewService(
 	}
 }
 
-func (s *Service) Create(ctx context.Context) (*Workspace, error) {
+func (s *Service) Create(ctx context.Context, request CreateRequest) (*Workspace, error) {
 	owner, ok := auth.Owner(ctx)
 	if !ok {
 		return nil, Forbidden
 	}
 
-	workspace := domain.NewWorkspace(owner)
+	workspace := domain.NewWorkspace(owner, request.Name)
 	if err := os.MkdirAll(workspace.WorkspaceDir(), os.ModePerm); err != nil {
 		slog.Default().Error("failed to create workspace directory", "error", err)
 	}

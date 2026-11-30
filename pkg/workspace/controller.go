@@ -3,6 +3,7 @@ package workspace
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -18,6 +19,10 @@ type Controller struct {
 	service        *Service
 	sessionManager *auth.Manager
 	workspaceView  *UserWorkspacesView
+}
+
+type CreateRequest struct {
+	Name string `json:"name"`
 }
 
 type CommitRequest struct {
@@ -95,7 +100,12 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 	api.HandleFunc("GET /api/workspace", ctrl.sessionManager.Authenticated(http.HandlerFunc(ctrl.getWorksspace)))
 
 	api.HandleFunc("POST /api/workspace", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		workspace, err := service.Create(r.Context())
+		var request CreateRequest
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil && !errors.Is(err, io.EOF) {
+			http.Error(w, "invalid JSON", http.StatusBadRequest)
+			return
+		}
+		workspace, err := service.Create(r.Context(), request)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
