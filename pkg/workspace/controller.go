@@ -11,16 +11,16 @@ import (
 
 	"gtihub.com/mwildt/git-works/pkg/auth"
 	"gtihub.com/mwildt/git-works/pkg/misc"
-	"gtihub.com/mwildt/git-works/pkg/runtime"
+	workloadpkg "gtihub.com/mwildt/git-works/pkg/workload"
 )
 
 type Controller struct {
-	repo           *Repository
-	service        *Service
-	sessionManager *auth.Manager
-	workspaceView  *UserWorkspacesView
-	proxyManager   *runtime.ProxyManager
-	handlers       *HandlerRegistry
+	repo            *Repository
+	service         *Service
+	sessionManager  *auth.Manager
+	workspaceView   *UserWorkspacesView
+	proxyManager    *workloadpkg.ProxyManager
+	workloadService *workloadpkg.Service
 }
 
 type CommitRequest struct {
@@ -31,14 +31,14 @@ type PushRequest struct {
 	Branch string `json:"branch"`
 }
 
-func NewController(repo *Repository, service *Service, sessionManager *auth.Manager, workspaceView *UserWorkspacesView, proxyManager *runtime.ProxyManager, handlers *HandlerRegistry) (*Controller, error) {
+func NewController(repo *Repository, service *Service, sessionManager *auth.Manager, workspaceView *UserWorkspacesView, proxyManager *workloadpkg.ProxyManager, workloadService *workloadpkg.Service) (*Controller, error) {
 	return &Controller{
-		repo:           repo,
-		service:        service,
-		sessionManager: sessionManager,
-		workspaceView:  workspaceView,
-		proxyManager:   proxyManager,
-		handlers:       handlers,
+		repo:            repo,
+		service:         service,
+		sessionManager:  sessionManager,
+		workspaceView:   workspaceView,
+		proxyManager:    proxyManager,
+		workloadService: workloadService,
 	}, nil
 }
 
@@ -380,8 +380,8 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			return
 		}
 
-		def, ok := runtime.DefinitionByType(workload.Type)
-		if !ok || def.Mode != runtime.ProxyModeRoot {
+		def, ok := workloadpkg.DefinitionByType(workload.Type)
+		if !ok || def.Mode != workloadpkg.ProxyModeRoot {
 			http.Error(writer, "workload cannot be activated, use its subpath instead", http.StatusBadRequest)
 			return
 		}
@@ -407,7 +407,7 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 		writer.WriteHeader(http.StatusAccepted)
 	})))
 
-	for _, def := range runtime.Definitions() {
+	for _, def := range workloadpkg.Definitions() {
 		api.HandleFunc("POST /api/workspace/{workspaceId}/"+def.Label, ctrl.sessionManager.Authenticated(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 			workspaceId, err := uuid.Parse(request.PathValue("workspaceId"))
 			if err != nil {
@@ -467,7 +467,7 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			})
 		})))
 
-		if def.Mode == runtime.ProxyModeSubPath {
+		if def.Mode == workloadpkg.ProxyModeSubPath {
 			api.HandleFunc(def.ProxyPath+"/", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 				workspaceId, err := uuid.Parse(request.PathValue("workspaceId"))
 				if err != nil {
@@ -487,14 +487,13 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 					return
 				}
 
-				prefix := def.RenderProxyPath(workspaceId, workloadId)
-				proxy, ok := ctrl.proxyManager.SubPathProxy(prefix, workloadId)
+				handler, ok := ctrl.proxyManager.Handler(request.Context(), workloadId)
 				if !ok {
 					http.Error(writer, "workload is down", http.StatusBadGateway)
 					return
 				}
-				slog.Default().Debug("subpath proxy request", "path", request.URL.Path, "prefix", prefix)
-				proxy.ServeHTTP(writer, request)
+				slog.Default().Debug("proxy request", "path", request.URL.Path, "workloadId", workloadId)
+				handler.ServeHTTP(writer, request)
 			})))
 		}
 	}
@@ -508,11 +507,7 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			return
 		}
 		for _, container := range containers {
-			def, ok := runtime.DefinitionByLabel(container.Labels["workload.type"])
-			if !ok {
-				continue
-			}
-			handler, ok := ctrl.handlers.For(def.Type)
+			def, ok := workloadpkg.DefinitionByLabel(container.Labels["workload.type"])
 			if !ok {
 				continue
 			}
@@ -521,7 +516,7 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 				slog.Default().Error("failed to parse workload id from request", "workloadId", container.Labels["workload.id"])
 				continue
 			}
-			if err := handler.KillUnknown(request.Context(), workloadId); err != nil {
+			if err := ctrl.workloadService.KillUnknownWorkload(request.Context(), def, workloadpkg.Command{WorkloadId: workloadId}); err != nil {
 				slog.Default().Error("failed to kill unknown workload", "workloadId", workloadId, "error", err)
 			}
 		}

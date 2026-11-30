@@ -1,12 +1,14 @@
 requests:
   "opencode.health":
     method: GET
-    url: "http://{{.oc_host}}:{{.oc_port}}/"
+    url: "http://{{.host}}:{{.port}}/"
     headers:
-      Authorization: "{{.oc_authorization}}"
+      Authorization: "{{.authorization}}"
   "vscode.health":
     method: GET
-    url: "http://{{.vscode_host}}:{{.vscode_port}}/"
+    url: "http://{{.host}}:{{.port}}/"
+    headers:
+      Cookie: "{{.cookie}}"
   "workload.sync":
     method: POST
     url: "http://127.0.0.1:8999/api/v4/pipelines"
@@ -32,8 +34,8 @@ requests:
           "JOB": "OC_UP",
           "WORKSPACE_ID": "{{.workspace_id}}",
           "WORKLOAD_ID": "{{.workload_id}}",
-          "PORT": "{{.oc_port}}",
-          "OPENCODE_SERVER_PASSWORD": "{{.oc_password}}"
+          "PORT": "{{.port}}",
+          "OPENCODE_SERVER_PASSWORD": "{{.password}}"
         }
       }
   "opencode.stop":
@@ -59,8 +61,8 @@ requests:
         "ref": "main",
         "variables": {
           "JOB": "SSH_UP",
-          "WORKSPACE_ID": "{{.workspaceId}}",
-          "WORKLOAD_ID": "{{.workloadId}}",
+          "WORKSPACE_ID": "{{.workspace_id}}",
+          "WORKLOAD_ID": "{{.workload_id}}",
           "NAME": "{{.name}}",
           "PORT": "{{.port}}"
         }
@@ -75,8 +77,8 @@ requests:
         "ref": "main",
         "variables": {
           "JOB": "SSH_STOP",
-          "WORKSPACE_ID": "{{.workspaceId}}",
-          "WORKLOAD_ID": "{{.workloadId}}",
+          "WORKSPACE_ID": "{{.workspace_id}}",
+          "WORKLOAD_ID": "{{.workload_id}}",
           "NAME": "{{.name}}",
           "PORT": "{{.port}}"
         }
@@ -91,11 +93,11 @@ requests:
         "ref": "main",
         "variables": {
           "JOB": "VSCODE_UP",
-          "WORKSPACE_ID": "{{.workspaceId}}",
-          "WORKLOAD_ID": "{{.workloadId}}",
+          "WORKSPACE_ID": "{{.workspace_id}}",
+          "WORKLOAD_ID": "{{.workload_id}}",
           "NAME": "{{.name}}",
           "PORT": "{{.port}}",
-          "CODE_SERVER_PASSWORD": "{{.vscode_password}}",
+          "CODE_SERVER_PASSWORD": "{{.password}}",
           "CONFIG_FILE": "{{.config_file}}"
         }
       }
@@ -109,8 +111,8 @@ requests:
         "ref": "main",
         "variables": {
           "JOB": "VSCODE_STOP",
-          "WORKSPACE_ID": "{{.workspaceId}}",
-          "WORKLOAD_ID": "{{.workloadId}}",
+          "WORKSPACE_ID": "{{.workspace_id}}",
+          "WORKLOAD_ID": "{{.workload_id}}",
           "NAME": "{{.name}}",
           "PORT": "{{.port}}"
         }
@@ -125,8 +127,8 @@ requests:
         "ref": "main",
         "variables": {
           "JOB": "VSCODE_RM",
-          "WORKSPACE_ID": "{{.workspaceId}}",
-          "WORKLOAD_ID": "{{.workloadId}}",
+          "WORKSPACE_ID": "{{.workspace_id}}",
+          "WORKLOAD_ID": "{{.workload_id}}",
           "NAME": "{{.name}}",
           "PORT": "{{.port}}"
         }

@@ -67,7 +67,7 @@ Ist nur aktiv, wenn `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` und eine Redirect-URI
 
 ### Workloads
 
-Workload-Typen sind zentral in `pkg/runtime/definition.go` registriert (Typ, Container-Label `workload.type`, Start/Stop/Health-Action, Proxy-Modus, Config-Template). Jeder Typ hat einen Proxy-Modus:
+Workload-Typen sind zentral in `pkg/workload/definition.go` registriert (Typ, Container-Label `workload.type`, Start/Stop/Health-Action, Proxy-Modus, Config-Template, Host-Env, Container-Name). Start/Stop/Health, Config-Rendering und Proxy-Erzeugung (`pkg/workload`) hängen nur vom Typ (Definition) und der Instanz (Workload-ID/Workspace-ID) ab – es gibt keine pro-Typ-Services mehr. Jeder Typ hat einen Proxy-Modus:
 
 - `root` (OpenCode): Bei aktiver Session wird der komplette Pfad `/` an den Workload-Upstream geproxied (inkl. Static-Overlay). Nur Root-Workloads können über `/activate` in der Session aktiviert werden.
 - `subpath` (VSCode, SSH): Der typ-spezifische Pfad `/-/workspace/{workspaceId}/workload/{workloadId}/{label}/` wird geproxied, das Präfix wird gestrippt. Subpath-Workloads werden nicht aktiviert, sondern direkt über ihren Pfad geöffnet. Diese Pfade sind immer erreichbar, auch wenn ein Root-Workload aktiv ist.
@@ -154,4 +154,6 @@ Struktur:
 - `pkg/auth` – Session-Management (Cookie-basiert)
 - `pkg/git` – git-Wrapper (clone, commit, push)
 - `pkg/gitlab` – GitLab-API-Client
+- `pkg/runtime` – PortManager (Portvergabe der Workloads)
+- `pkg/workload` – Workload-Definitionen (Registry), generischer Service (Start/Stop/Health über Actions, Config-Template-Rendering), Store, ProxyManager (root/subpath)
 - `pkg/workspace` – Workspaces, Projekte, Workloads (Domain, Service, Repository, Controller)

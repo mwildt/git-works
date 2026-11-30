@@ -14,6 +14,7 @@ import (
 	"gtihub.com/mwildt/git-works/pkg/auth"
 	"gtihub.com/mwildt/git-works/pkg/git"
 	"gtihub.com/mwildt/git-works/pkg/gitlab"
+	workloadpkg "gtihub.com/mwildt/git-works/pkg/workload"
 	"gtihub.com/mwildt/git-works/pkg/workspace/domain"
 )
 
@@ -26,11 +27,11 @@ type ProjectStatus struct {
 }
 
 type Service struct {
-	repo          *Repository
-	gitClient     *git.Git
-	actions       *actions.Client
-	tokenProvider *gitlab.TokenProvider
-	handlers      *HandlerRegistry
+	repo            *Repository
+	gitClient       *git.Git
+	actions         *actions.Client
+	tokenProvider   *gitlab.TokenProvider
+	workloadService *workloadpkg.Service
 }
 
 type WorkloadState struct {
@@ -44,14 +45,14 @@ func NewService(
 	gitClient *git.Git,
 	actions *actions.Client,
 	tokenProvider *gitlab.TokenProvider,
-	handlers *HandlerRegistry,
+	workloadService *workloadpkg.Service,
 ) *Service {
 	return &Service{
-		repo:          repo,
-		gitClient:     gitClient,
-		actions:       actions,
-		tokenProvider: tokenProvider,
-		handlers:      handlers,
+		repo:            repo,
+		gitClient:       gitClient,
+		actions:         actions,
+		tokenProvider:   tokenProvider,
+		workloadService: workloadService,
 	}
 }
 
@@ -92,10 +93,15 @@ func (s *Service) ProjectStatus(_ context.Context, workspace *Workspace, project
 }
 
 func (s *Service) WorkloadStatus(ctx context.Context, workload Workload) (WorkloadState, error) {
-	if handler, ok := s.handlers.For(workload.Type); ok {
-		return handler.Status(ctx, workload)
+	def, ok := workloadpkg.DefinitionByType(workload.Type)
+	if !ok {
+		return WorkloadState{}, NotFound
 	}
-	return WorkloadState{}, NotFound
+	state, err := s.workloadService.WorkloadState(ctx, def, workloadpkg.Command{WorkloadId: workload.Id})
+	if err != nil {
+		return WorkloadState{}, err
+	}
+	return WorkloadState{Id: state.Id, State: state.State, Port: state.Port}, nil
 }
 
 func (s *Service) ProjectInit(ctx context.Context, workspace *Workspace, project Project) error {
@@ -107,17 +113,35 @@ func (s *Service) ProjectInit(ctx context.Context, workspace *Workspace, project
 }
 
 func (s *Service) WorkloadStart(ctx context.Context, workspace *Workspace, workload Workload) error {
-	if handler, ok := s.handlers.For(workload.Type); ok {
-		return handler.Start(ctx, workspace, workload)
+	def, ok := workloadpkg.DefinitionByType(workload.Type)
+	if !ok {
+		return fmt.Errorf("unknown workload type %q", workload.Type)
 	}
-	return fmt.Errorf("no handler registered for workload type %q", workload.Type)
+	return s.workloadService.StartWorkload(ctx, def, startCommandFor(workload, workspace.BaseDir()))
 }
 
 func (s *Service) WorkloadStop(ctx context.Context, workspace *Workspace, workload Workload) error {
-	if handler, ok := s.handlers.For(workload.Type); ok {
-		return handler.Stop(ctx, workload)
+	def, ok := workloadpkg.DefinitionByType(workload.Type)
+	if !ok {
+		return fmt.Errorf("unknown workload type %q", workload.Type)
 	}
-	return fmt.Errorf("no handler registered for workload type %q", workload.Type)
+	return s.workloadService.StopWorkload(ctx, def, workloadpkg.Command{WorkloadId: workload.Id})
+}
+
+func startCommandFor(workload Workload, basedir string) workloadpkg.StartCommand {
+	command := workloadpkg.StartCommand{
+		WorkloadId:  workload.Id,
+		WorkspaceId: workload.WorkspaceId,
+		Basedir:     basedir,
+	}
+	switch data := workload.Data.(type) {
+	case OpencodeWorkloadConfiguration:
+		command.Username = data.AuthUsername
+		command.Password = data.AuthPassword
+	case VscodeWorkloadConfiguration:
+		command.Password = data.Password
+	}
+	return command
 }
 
 func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {

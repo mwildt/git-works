@@ -1,8 +1,10 @@
-package runtime
+package workload
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -22,8 +24,17 @@ type RuntimeConfig struct {
 	Password    string
 }
 
+func (c RuntimeConfig) Definition() (WorkloadDefinition, bool) {
+	return DefinitionByType(c.Type)
+}
+
 func (c RuntimeConfig) BasicAuth() string {
 	return base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf("%s:%s", c.Username, c.Password)))
+}
+
+func (c RuntimeConfig) Cookie() string {
+	sum := sha256.Sum256([]byte(c.Password))
+	return "key=" + hex.EncodeToString(sum[:])
 }
 
 func (c RuntimeConfig) UpstreamUrl() string {

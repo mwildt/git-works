@@ -13,7 +13,7 @@ import (
 	"gtihub.com/mwildt/git-works/pkg/git"
 	"gtihub.com/mwildt/git-works/pkg/gitlab"
 	"gtihub.com/mwildt/git-works/pkg/misc"
-	"gtihub.com/mwildt/git-works/pkg/runtime"
+	workloadpkg "gtihub.com/mwildt/git-works/pkg/workload"
 )
 
 type (
@@ -221,7 +221,7 @@ func (workspace *Workspace) apply(event DomainEvent) {
 		workspace.Projects = projects
 
 	case *OpencodeWorkloadCreated:
-		def, _ := runtime.DefinitionByType(e.Type)
+		def, _ := workloadpkg.DefinitionByType(e.Type)
 		workspace.Workloads = append(workspace.Workloads, Workload{
 			Id:          e.Id,
 			WorkspaceId: workspace.Id,
@@ -241,7 +241,7 @@ func (workspace *Workspace) apply(event DomainEvent) {
 		workspace.Workloads = workloads
 
 	case *SSHWorkloadCreated:
-		def, _ := runtime.DefinitionByType(e.Type)
+		def, _ := workloadpkg.DefinitionByType(e.Type)
 		workspace.Workloads = append(workspace.Workloads, Workload{
 			Id:          e.Id,
 			WorkspaceId: workspace.Id,
@@ -261,7 +261,7 @@ func (workspace *Workspace) apply(event DomainEvent) {
 		workspace.Workloads = workloads
 
 	case *VscodeWorkloadCreated:
-		def, _ := runtime.DefinitionByType(e.Type)
+		def, _ := workloadpkg.DefinitionByType(e.Type)
 		workspace.Workloads = append(workspace.Workloads, Workload{
 			Id:          e.Id,
 			WorkspaceId: workspace.Id,

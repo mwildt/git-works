@@ -1,4 +1,4 @@
-package runtime
+package workload
 
 import (
 	"context"

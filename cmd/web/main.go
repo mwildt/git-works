@@ -21,9 +21,8 @@ import (
 	"gtihub.com/mwildt/git-works/pkg/gitlab"
 	"gtihub.com/mwildt/git-works/pkg/misc"
 	"gtihub.com/mwildt/git-works/pkg/runtime"
+	"gtihub.com/mwildt/git-works/pkg/workload"
 	workspaces "gtihub.com/mwildt/git-works/pkg/workspace"
-	"gtihub.com/mwildt/git-works/pkg/workspace/opencode"
-	"gtihub.com/mwildt/git-works/pkg/workspace/vscode"
 )
 
 type configuration struct {
@@ -103,14 +102,9 @@ func main() {
 	// Workspace Init
 	// **********************************************************+
 
-	workloadStore := runtime.NewStore()
-	proxyManager := runtime.NewProxyManager(workloadStore, runtime.StaticDirsByType())
-
-	handlers := workspaces.NewHandlerRegistry()
-	opencodeService := opencode.NewService(workloadStore, portmanager, opencodeActions)
-	handlers.Register("OpenCode", workspaces.NewOpencodeHandler(opencodeService))
-	vscodeService := vscode.NewService(workloadStore, portmanager, opencodeActions)
-	handlers.Register("VSCode", workspaces.NewVscodeHandler(vscodeService))
+	workloadStore := workload.NewStore()
+	proxyManager := workload.NewProxyManager(workloadStore, workload.StaticDirsByType())
+	workloadService := workload.NewService(workloadStore, portmanager, opencodeActions)
 
 	workspaceRepo := func() (workspaceRepo *workspaces.Repository) {
 		logFile := config.GetEnv("WORKSPACE_LOG", "./data/workspace.v2.log")
@@ -126,9 +120,9 @@ func main() {
 		workspaceInit := workspaces.NewWorkloadInitializer(workspaceRepo)
 		dispatcher.RegisterFunc(workspaceInit.Handle)
 
-		workspaceService := workspaces.NewService(workspaceRepo, gitClient, opencodeActions, tokenProvider, handlers)
+		workspaceService := workspaces.NewService(workspaceRepo, gitClient, opencodeActions, tokenProvider, workloadService)
 
-		if workspaceController, err := workspaces.NewController(workspaceRepo, workspaceService, sessionManager, workspaceView, proxyManager, handlers); err != nil {
+		if workspaceController, err := workspaces.NewController(workspaceRepo, workspaceService, sessionManager, workspaceView, proxyManager, workloadService); err != nil {
 			log.Fatal(err)
 		} else {
 			workspaceController.SetUp(rootHandler)
@@ -181,14 +175,14 @@ func main() {
 		}
 
 		workloadId := session.ActiveWorkload.WorkloadId
-		proxy, ok := proxyManager.Proxy(request.Context(), workloadId)
+		handler, ok := proxyManager.Handler(request.Context(), workloadId)
 		if !ok {
 			sessionManager.ActivateWorkspace(session.Id, auth.NilWorkloadReference())
 			http.Redirect(writer, request, "/", http.StatusFound)
 			return
 		}
 
-		proxy.ServeHTTP(writer, request)
+		handler.ServeHTTP(writer, request)
 		return
 	})
 

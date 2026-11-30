@@ -1,4 +1,4 @@
-package runtime
+package workload
 
 import (
 	"fmt"
@@ -21,10 +21,12 @@ type WorkloadDefinition struct {
 	HealthAction      string
 	Mode              ProxyMode
 	ProxyPath         string
+	ProxyStaticDir    string
+	HostEnv           string
+	NamePattern       string
 	TemplateEnv       string
 	TemplateDefault   string
 	ConfigFilePattern string
-	ProxyStaticDir    string
 }
 
 var definitions = []WorkloadDefinition{
@@ -36,10 +38,12 @@ var definitions = []WorkloadDefinition{
 		HealthAction:      "opencode.health",
 		Mode:              ProxyModeRoot,
 		ProxyPath:         "/",
+		ProxyStaticDir:    "./static/opencode/",
+		HostEnv:           "OPENCODE_REMOTE_HOST",
+		NamePattern:       "OC_%s",
 		TemplateEnv:       "OPENCODE_TEMPLATE_FILE",
 		TemplateDefault:   "opencode.json",
 		ConfigFilePattern: "opencode.%s.json",
-		ProxyStaticDir:    "./static/opencode/",
 	},
 	{
 		Type:              "VSCode",
@@ -49,6 +53,8 @@ var definitions = []WorkloadDefinition{
 		HealthAction:      "vscode.health",
 		Mode:              ProxyModeSubPath,
 		ProxyPath:         "/-/workspace/{workspaceId}/workload/{workloadId}/vscode",
+		HostEnv:           "VSCODE_REMOTE_HOST",
+		NamePattern:       "VSCODE_%s",
 		TemplateEnv:       "VSCODE_TEMPLATE_FILE",
 		TemplateDefault:   "vscode.yml",
 		ConfigFilePattern: "vscode.%s.yaml",
@@ -60,6 +66,7 @@ var definitions = []WorkloadDefinition{
 		StopAction:  "SSH_STOP",
 		Mode:        ProxyModeSubPath,
 		ProxyPath:   "/-/workspace/{workspaceId}/workload/{workloadId}/ssh",
+		NamePattern: "SSH_%s",
 	},
 }
 
@@ -87,6 +94,10 @@ func DefinitionByLabel(label string) (WorkloadDefinition, bool) {
 
 func (d WorkloadDefinition) ConfigFileName(workloadId uuid.UUID) string {
 	return fmt.Sprintf(d.ConfigFilePattern, workloadId.String())
+}
+
+func (d WorkloadDefinition) ContainerName(workloadId uuid.UUID) string {
+	return fmt.Sprintf(d.NamePattern, workloadId.String())
 }
 
 func (d WorkloadDefinition) RenderProxyPath(workspaceId, workloadId uuid.UUID) string {
