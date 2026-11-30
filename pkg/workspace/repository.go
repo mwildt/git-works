@@ -66,6 +66,9 @@ func (repo *Repository) LoadById(ctx context.Context, aggregateId uuid.UUID) (*W
 	if !ok {
 		return nil, fmt.Errorf("unexpected aggregate type %T", aggregate)
 	}
+	if owner, ok := auth.Owner(ctx); ok && !workspace.HasOwner(owner) {
+		return nil, NotFound
+	}
 	return workspace, nil
 }
 

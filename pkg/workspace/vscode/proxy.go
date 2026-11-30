@@ -48,7 +48,7 @@ func (m *ProxyManager) SetUp(api *http.ServeMux, lookup WorkloadLookup) {
 
 		_, workload, err := lookup.WorkloadById(request.Context(), workspaceId, workloadId)
 		if err != nil {
-			http.Error(writer, "invalid workloadId", http.StatusBadRequest)
+			http.Error(writer, "not found", http.StatusNotFound)
 			return
 		}
 		if workload.Type != "VSCode" {
