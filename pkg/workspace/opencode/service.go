@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"strconv"
+	"time"
 	"uuid"
 
 	"gtihub.com/mwildt/git-works/pkg/actions"
@@ -28,11 +29,12 @@ type Service struct {
 }
 
 type OpenCodeRuntimeConfig struct {
-	Command  StartOpencodeCommand
-	Host     string
-	Port     int
-	Password string
-	Username string
+	Command      StartOpencodeCommand
+	Host         string
+	Port         int
+	Password     string
+	Username     string
+	LastActivity time.Time
 }
 
 func (c OpenCodeRuntimeConfig) BasicAuth() string {

@@ -12,6 +12,7 @@ import (
 	"path"
 	"strings"
 	"time"
+	"uuid"
 
 	"gtihub.com/mwildt/git-works/pkg/actions"
 	"gtihub.com/mwildt/git-works/pkg/auth"
@@ -55,6 +56,8 @@ func main() {
 		"GITLAB_BASE_URL", os.Getenv("GITLAB_BASE_URL"),
 		"SSH_ASKPASS", os.Getenv("SSH_ASKPASS"),
 		"WORKLOAD_HOST", os.Getenv("WORKLOAD_HOST"),
+		"WORKLOAD_IDLE_TIMEOUT", os.Getenv("WORKLOAD_IDLE_TIMEOUT"),
+		"WORKLOAD_IDLE_CHECK_INTERVAL", os.Getenv("WORKLOAD_IDLE_CHECK_INTERVAL"),
 	)
 
 	sessionManager := auth.NewSessionManager()
@@ -103,19 +106,13 @@ func main() {
 	// Workspace Init
 	// **********************************************************+
 
-	opencodeService, opencodeProxyManager := func() (*opencode.Service, *opencode.ProxyManager) {
-		store := opencode.NewStore()
-		service := opencode.NewService(store, portmanager, opencodeActions)
-		proxyManager := opencode.NewProxyManager(store, "./static/opencode/")
-		return service, proxyManager
-	}()
+	opencodeStore := opencode.NewStore()
+	opencodeService := opencode.NewService(opencodeStore, portmanager, opencodeActions)
+	opencodeProxyManager := opencode.NewProxyManager(opencodeStore, "./static/opencode/")
 
-	vscodeService, vscodeProxyManager := func() (*vscode.Service, *vscode.ProxyManager) {
-		store := vscode.NewStore()
-		service := vscode.NewService(store, portmanager, opencodeActions)
-		proxyManager := vscode.NewProxyManager(store)
-		return service, proxyManager
-	}()
+	vscodeStore := vscode.NewStore()
+	vscodeService := vscode.NewService(vscodeStore, portmanager, opencodeActions)
+	vscodeProxyManager := vscode.NewProxyManager(vscodeStore)
 
 	workspaceRepo := func() (workspaceRepo *workspaces.Repository) {
 		logFile := config.GetEnv("WORKSPACE_LOG", "./data/workspace.v2.log")
@@ -148,6 +145,30 @@ func main() {
 	if err = workspaceRepo.Replay(); err != nil {
 		log.Fatal(err)
 	}
+
+	// **********************************************************+
+	// Idle-Reaper: stoppt Workloads (opencode + vscode) nach
+	// WORKLOAD_IDLE_TIMEOUT ohne letzten Touch (Start/Proxy)
+	// **********************************************************+
+	idleTimeout := config.GetEnvDuration("WORKLOAD_IDLE_TIMEOUT", 90*time.Minute)
+	idleInterval := config.GetEnvDuration("WORKLOAD_IDLE_CHECK_INTERVAL", time.Minute)
+	workloadReaper := workspaces.NewWorkloadReaper(idleTimeout, idleInterval,
+		workspaces.IdleSource{
+			Activities: opencodeStore.Activities,
+			Stop: func(ctx context.Context, workloadId uuid.UUID) error {
+				return opencodeService.StopWorkload(ctx, opencode.OpencodeCommand{WorkloadId: workloadId})
+			},
+			Remove: opencodeStore.Remove,
+		},
+		workspaces.IdleSource{
+			Activities: vscodeStore.Activities,
+			Stop: func(ctx context.Context, workloadId uuid.UUID) error {
+				return vscodeService.StopWorkload(ctx, vscode.VscodeCommand{WorkloadId: workloadId})
+			},
+			Remove: vscodeStore.Remove,
+		},
+	)
+	go workloadReaper.Run(context.Background())
 
 	// **********************************************************+
 	// VSCode laeuft nicht als aktivierter Workload auf "/", sondern

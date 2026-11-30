@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"strconv"
+	"time"
 	"uuid"
 
 	"gtihub.com/mwildt/git-works/pkg/actions"
@@ -25,11 +26,12 @@ type Service struct {
 }
 
 type VsCodeRuntimeConfig struct {
-	Command  StartVscodeCommand
-	Name     string
-	Host     string
-	Port     int
-	Password string
+	Command      StartVscodeCommand
+	Name         string
+	Host         string
+	Port         int
+	Password     string
+	LastActivity time.Time
 }
 
 func (c VsCodeRuntimeConfig) UpstreamUrl() string {
