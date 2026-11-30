@@ -9,9 +9,10 @@ export class GwMixin extends LitElement {
                 const response = await fetch("/.git-works/session-mode", {method: 'PATCH'})
                 if (response.ok) {
                     const loc = await response.json();
-                    window.location.href = loc.location;
+                    window.location.href = loc?.location || "/";
+                } else {
+                    window.location.href = "/";
                 }
-                location.reload();
             }}>Zurück</a>
         </drag-panel>  
     `;

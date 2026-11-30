@@ -178,9 +178,6 @@ customElements.define('gw-workspace-project', class extends LitElement {
                                 </div>` : undefined}
                         </div>` : undefined}
                     <gw-button small icon="code-branch" @click=${() => this.showGit = true}>Git</gw-button>
-                    ${this.status.has_changes
-                            ? html`<gw-button small danger icon="check" @click=${() => this.commit = {}}>Commit</gw-button>`
-                            : undefined}
                     <gw-button small danger icon="trash" @click=${() => this.confirmDelete = true}>Löschen</gw-button>
                 </div>
             </gw-row-footer>
