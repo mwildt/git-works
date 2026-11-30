@@ -25,7 +25,6 @@ type WorkloadDefinition struct {
 	TemplateDefault   string
 	ConfigFilePattern string
 	ProxyStaticDir    string
-	ProxyInjectTag    string
 }
 
 var definitions = []WorkloadDefinition{
@@ -41,7 +40,6 @@ var definitions = []WorkloadDefinition{
 		TemplateDefault:   "opencode.json",
 		ConfigFilePattern: "opencode.%s.json",
 		ProxyStaticDir:    "./static/opencode/",
-		ProxyInjectTag:    `<script type="module" crossorigin src="/.gw-mixin/index.js" defer></script>`,
 	},
 	{
 		Type:              "VSCode",

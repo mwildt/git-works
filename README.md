@@ -69,8 +69,8 @@ Ist nur aktiv, wenn `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` und eine Redirect-URI
 
 Workload-Typen sind zentral in `pkg/runtime/definition.go` registriert (Typ, Container-Label `workload.type`, Start/Stop/Health-Action, Proxy-Modus, Config-Template). Jeder Typ hat einen Proxy-Modus:
 
-- `root` (OpenCode): Bei aktiver Session wird der komplette Pfad `/` an den Workload-Upstream geproxied (inkl. Static-Overlay und HTML-Injection).
-- `subpath` (VSCode, SSH): Nur der typ-spezifische Pfad `/-/workspace/{workspaceId}/workload/{workloadId}/{label}/` wird geproxied, das Präfix wird gestrippt. Diese Pfade sind immer erreichbar, auch wenn ein Root-Workload aktiv ist.
+- `root` (OpenCode): Bei aktiver Session wird der komplette Pfad `/` an den Workload-Upstream geproxied (inkl. Static-Overlay). Nur Root-Workloads können über `/activate` in der Session aktiviert werden.
+- `subpath` (VSCode, SSH): Der typ-spezifische Pfad `/-/workspace/{workspaceId}/workload/{workloadId}/{label}/` wird geproxied, das Präfix wird gestrippt. Subpath-Workloads werden nicht aktiviert, sondern direkt über ihren Pfad geöffnet. Diese Pfade sind immer erreichbar, auch wenn ein Root-Workload aktiv ist.
 
 Beim Start wird pro Workload eine Config-Datei aus einem Template gerendert (`text/template`, `missingkey=error`) und in das Workspace-Verzeichnis geschrieben:
 
@@ -136,7 +136,7 @@ Workspace-/Projekt-/Workload-API (authentifiziert):
 | `GET /api/workspace/{workspaceId}/{label}` | Workload eines Typs inkl. Host/Port (aus dem Runtime-Store) |
 | `POST /api/workspace/{workspaceId}/workload/{workloadId}/run` | Workload starten |
 | `POST /api/workspace/{workspaceId}/workload/{workloadId}/stop` | Workload stoppen |
-| `POST /api/workspace/{workspaceId}/workload/{workloadId}/activate` | Workload für die Session aktivieren |
+| `POST /api/workspace/{workspaceId}/workload/{workloadId}/activate` | Root-Workload (z. B. OpenCode) für die Session aktivieren; Subpath-Workloads (z. B. VSCode) werden abgelehnt |
 
 ## Entwicklung
 

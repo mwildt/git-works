@@ -104,7 +104,7 @@ func main() {
 	// **********************************************************+
 
 	workloadStore := runtime.NewStore()
-	proxyManager := runtime.NewProxyManager(workloadStore, runtime.ProxyOptionsByType())
+	proxyManager := runtime.NewProxyManager(workloadStore, runtime.StaticDirsByType())
 
 	handlers := workspaces.NewHandlerRegistry()
 	opencodeService := opencode.NewService(workloadStore, portmanager, opencodeActions)
@@ -259,11 +259,7 @@ func main() {
 			} else if session, err := sessionManager.Validate(cookie.Value); err != nil {
 				rootHandler.ServeHTTP(w, r)
 			} else if session.ActiveWorkload != auth.NilWorkloadReference() && !strings.HasPrefix(r.URL.Path, "/-/") {
-				if def, ok := runtime.DefinitionByType(session.ActiveWorkload.Type); ok && def.Mode == runtime.ProxyModeRoot {
-					sessionManager.Authenticated(workloadHandler).ServeHTTP(w, r)
-				} else {
-					rootHandler.ServeHTTP(w, r)
-				}
+				sessionManager.Authenticated(workloadHandler).ServeHTTP(w, r)
 			} else {
 				rootHandler.ServeHTTP(w, r)
 			}

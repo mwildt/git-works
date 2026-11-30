@@ -380,6 +380,12 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			return
 		}
 
+		def, ok := runtime.DefinitionByType(workload.Type)
+		if !ok || def.Mode != runtime.ProxyModeRoot {
+			http.Error(writer, "workload cannot be activated, use its subpath instead", http.StatusBadRequest)
+			return
+		}
+
 		status, err := ctrl.service.WorkloadStatus(request.Context(), workload)
 		if err != nil {
 			http.Error(writer, "invalid workload status", http.StatusBadRequest)
@@ -393,7 +399,6 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			Location:    location.Location,
 			WorkspaceId: workspace.Id,
 			WorkloadId:  workload.Id,
-			Type:        workload.Type,
 		}); err != nil {
 			slog.Default().Warn("unable to activate workspace", "workspaceId", workspaceId.String(), "err", err)
 			http.Error(writer, "invalid cookie", http.StatusInternalServerError)
