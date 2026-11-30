@@ -76,7 +76,7 @@ func (service *Service) StartWorkload(ctx context.Context, command StartOpencode
 		return err
 	}
 
-	host := config.GetEnv("OPENCODE_REMOTE_HOST", "127.0.0.1")
+	host := config.GetEnv("WORKLOAD_HOST", "127.0.0.1")
 	ocConfig := OpenCodeRuntimeConfig{
 		Command:  command,
 		Host:     host,

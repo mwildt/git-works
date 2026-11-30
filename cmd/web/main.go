@@ -54,7 +54,7 @@ func main() {
 		"GITLAB_ACTIONS_FILE", os.Getenv("GITLAB_ACTIONS_FILE"),
 		"GITLAB_BASE_URL", os.Getenv("GITLAB_BASE_URL"),
 		"SSH_ASKPASS", os.Getenv("SSH_ASKPASS"),
-		"OPENCODE_REMOTE_HOST", os.Getenv("OPENCODE_REMOTE_HOST"),
+		"WORKLOAD_HOST", os.Getenv("WORKLOAD_HOST"),
 	)
 
 	sessionManager := auth.NewSessionManager()

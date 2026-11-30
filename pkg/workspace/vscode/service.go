@@ -59,18 +59,11 @@ func workloadName(workloadId uuid.UUID) string {
 	return "VSCODE_" + workloadId.String()
 }
 
-func remoteHost() string {
-	if host := config.GetEnv("VSCODE_REMOTE_HOST", ""); host != "" {
-		return host
-	}
-	return config.GetEnv("OPENCODE_REMOTE_HOST", "127.0.0.1")
-}
-
 func (service *Service) StartWorkload(ctx context.Context, command StartVscodeCommand) error {
 
 	slog.Default().Info("starte vscode workload", "command", command)
 
-	host := remoteHost()
+	host := config.GetEnv("WORKLOAD_HOST", "127.0.0.1")
 	vsConfig := VsCodeRuntimeConfig{
 		Command:  command,
 		Name:     workloadName(command.WorkloadId),
