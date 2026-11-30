@@ -95,14 +95,13 @@ customElements.define('gw-workspace-project', class extends LitElement {
                 <div class="project-line">
                     <span class="project-name" title=${this.project.git_url}>${name}</span>
                     <gw-badge>${this.project.branch}</gw-badge>
-                    ${this.status.status === 'initializing' && !this.status.initialized
-                            ? html`<gw-badge warn>Initialisierung läuft…</gw-badge>`
-                            : this.status.initialized
-                                    ? html`<gw-badge ok>Initialisiert</gw-badge>`
-                                    : html`<gw-badge warn>Nicht initialisiert</span>`}
-                    ${this.status.status === 'error'
-                            ? html`<gw-badge error>Initialisierung fehlgeschlagen</gw-badge>`
-                            : undefined}
+                    ${this.status.initialized
+                            ? html`<gw-badge ok>Initialisiert</gw-badge>`
+                            : this.status.status === 'error'
+                                    ? html`<gw-badge error>Initialisierung fehlgeschlagen</gw-badge>`
+                                    : this.status.status === 'initializing'
+                                            ? html`<gw-badge warn>Initialisierung läuft…</gw-badge>`
+                                            : html`<gw-badge warn>Nicht initialisiert</gw-badge>`}
                     ${this.status.initialized
                             ? (this.status.has_changes
                                     ? html`<gw-badge warn>Änderungen vorhanden</span>`
