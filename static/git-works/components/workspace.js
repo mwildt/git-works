@@ -12,7 +12,8 @@ customElements.define('gw-workspace-project', class extends LitElement {
         workspaceId: {},
         committing: {},
         showCommits: { type: Boolean },
-        showGit: { type: Boolean }
+        showGit: { type: Boolean },
+        confirmDelete: { type: Boolean }
     };
 
     static styles = css`
@@ -68,6 +69,12 @@ customElements.define('gw-workspace-project', class extends LitElement {
             align-items: center;
             flex-shrink: 0;
         }
+        .confirm-actions {
+            display: flex;
+            gap: 8px;
+            justify-content: flex-end;
+            margin-top: 16px;
+        }
     `;
 
     constructor() {
@@ -77,6 +84,7 @@ customElements.define('gw-workspace-project', class extends LitElement {
         this.committing = false;
         this.showCommits = false;
         this.showGit = false;
+        this.confirmDelete = false;
     }
 
     async connectedCallback() {
@@ -116,7 +124,7 @@ customElements.define('gw-workspace-project', class extends LitElement {
                     ${this.status.has_changes
                             ? html`<gw-button small danger icon="check" @click=${() => this.commit = {}}>Commit</gw-button>`
                             : undefined}
-                    <gw-button small danger icon="trash" @click=${() => this.removeProject()}>Löschen</gw-button>
+                    <gw-button small danger icon="trash" @click=${() => this.confirmDelete = true}>Löschen</gw-button>
                 </div>
             </gw-row-footer>
             
@@ -130,6 +138,15 @@ customElements.define('gw-workspace-project', class extends LitElement {
                         ></gw-project-git>
                 </gw-modal>`
             : undefined }
+
+            ${this.confirmDelete ? html`<gw-modal>
+                <h3>Projekt wirklich löschen?</h3>
+                <p>Das Projekt <strong>${name}</strong> wird dauerhaft aus dem Workspace entfernt, inklusive aller lokalen Änderungen.</p>
+                <div class="confirm-actions">
+                    <gw-button danger icon="trash" @click=${() => this.removeProject()}>Löschen</gw-button>
+                    <gw-button type="secondary" icon="xmark" @click=${() => this.confirmDelete = false}>Abbrechen</gw-button>
+                </div>
+            </gw-modal>` : undefined}
         `
     }
 
@@ -165,6 +182,7 @@ customElements.define('gw-workspace-project', class extends LitElement {
     }
 
     async removeProject(project) {
+        this.confirmDelete = false;
         const delResponse = await fetch(`/api/workspace/${this.workspaceId}/project/${this.project.id}`, {
             method: "DELETE"
         });

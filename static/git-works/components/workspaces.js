@@ -58,12 +58,23 @@ customElements.define('gw-create-workspace', class extends LitElement {
 
 customElements.define('gw-workspaces', class extends LitElement {
     static properties = {
-        workspaces: {}
+        workspaces: {},
+        confirmDelete: {}
     };
+
+    static styles = css`
+        .confirm-actions {
+            display: flex;
+            gap: 8px;
+            justify-content: flex-end;
+            margin-top: 16px;
+        }
+    `;
 
     constructor() {
         super();
         this.workspaces = []
+        this.confirmDelete = null;
         this.addEventListener('gw-create-workspace::success', async () => {
             await this.reload();
         });
@@ -84,10 +95,18 @@ customElements.define('gw-workspaces', class extends LitElement {
                         <h3><a href="#/workspace?workspaceId=${workspace.id}" @click=${()=> {
                                 router.go('/user/workspace', {workspaceId: workspace.id});
                         }}>${workspace.name}</a></h3>
-                        <small>Erstellt von ${workspace.owner} | erstellt am ${workspace.created} | ${workspace.id} |  <gw-action @click="${() => this.delete(workspace)}">Entfernen</gw-action></small>
+                        <small>Erstellt von ${workspace.owner} | erstellt am ${workspace.created} | ${workspace.id} |  <gw-action @click="${() => this.confirmDelete = workspace}">Entfernen</gw-action></small>
                     </gw-row>
                 `)}
             </div>
+            ${this.confirmDelete ? html`<gw-modal>
+                <h3>Workspace wirklich löschen?</h3>
+                <p>Der Workspace <strong>${this.confirmDelete.name}</strong> wird dauerhaft entfernt, inklusive aller Projekte und Workloads.</p>
+                <div class="confirm-actions">
+                    <gw-button danger icon="trash" @click=${() => this.delete(this.confirmDelete)}>Löschen</gw-button>
+                    <gw-button type="secondary" icon="xmark" @click=${() => this.confirmDelete = null}>Abbrechen</gw-button>
+                </div>
+            </gw-modal>` : undefined}
         `;
     }
 
@@ -97,6 +116,7 @@ customElements.define('gw-workspaces', class extends LitElement {
     }
 
     async delete(workspace) {
+        this.confirmDelete = null;
         const delResponse = await fetch(`/api/workspace/${workspace.id}`, {
             method: "DELETE"
         });
