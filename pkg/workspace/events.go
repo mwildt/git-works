@@ -13,6 +13,7 @@ const (
 	OpencodeWorkloadEventTypeCreated = "opencode.created"
 	OpencodeWorkloadEventTypeDeleted = "opencode.deleted"
 	SSHWorkloadEventTypeCreated      = "ssh.created"
+	SSHWorkloadEventTypeDeleted      = "ssh.deleted"
 	VscodeWorkloadEventTypeCreated   = "vscode.created"
 	VscodeWorkloadEventTypeDeleted   = "vscode.deleted"
 )
@@ -86,20 +87,19 @@ func (e SSHWorkloadCreated) EventType() string {
 	return SSHWorkloadEventTypeCreated
 }
 
-// Add SSHWorkloadDeleted event for consistency
 type SSHWorkloadDeleted struct {
 	Id uuid.UUID `json:"id"`
 }
 
 func (e SSHWorkloadDeleted) EventType() string {
-	return "ssh.deleted"
+	return SSHWorkloadEventTypeDeleted
 }
 
 type VscodeWorkloadCreated struct {
-	Id          uuid.UUID                      `json:"id"`
-	WorkspaceId uuid.UUID                      `json:"workspace_id"`
-	Type        string                         `json:"type"`
-	Data        VscodeWorkloadConfiguration   `json:"data"`
+	Id          uuid.UUID                   `json:"id"`
+	WorkspaceId uuid.UUID                   `json:"workspace_id"`
+	Type        string                      `json:"type"`
+	Data        VscodeWorkloadConfiguration `json:"data"`
 }
 
 func (e VscodeWorkloadCreated) EventType() string {

@@ -25,6 +25,7 @@ type (
 		Workloads []Workload
 		Created   time.Time
 		events    []DomainEvent
+		deleted   bool
 	}
 
 	Workload struct {
@@ -118,14 +119,14 @@ func (workspace *Workspace) addProject(path string, gitUrl string, branch string
 		GitUrl: gitUrl,
 		Branch: branch,
 	}
-	workspace.apply(event)
+	workspace.Apply(event)
 	workspace.events = append(workspace.events, event)
 	return nil
 }
 
 func (workspace *Workspace) deleteProjectById(value uuid.UUID) bool {
 	event := &ProjectDeleted{Id: value}
-	workspace.apply(event)
+	workspace.Apply(event)
 	workspace.events = append(workspace.events, event)
 	return true
 }
@@ -146,14 +147,14 @@ func (workspace *Workspace) deleteWorkloadById(value uuid.UUID) bool {
 				// Default to opencode for backwards compatibility
 				event = &OpencodeWorkloadDeleted{Id: value}
 			}
-			workspace.apply(event)
+			workspace.Apply(event)
 			workspace.events = append(workspace.events, event)
 			return true
 		}
 	}
 	// If workload not found, default to opencode for backwards compatibility
 	event := &OpencodeWorkloadDeleted{Id: value}
-	workspace.apply(event)
+	workspace.Apply(event)
 	workspace.events = append(workspace.events, event)
 	return true
 }
@@ -194,7 +195,7 @@ func (workspace *Workspace) HasOwner(owner string) bool {
 	return workspace.Owner == owner
 }
 
-func (workspace *Workspace) apply(event any) {
+func (workspace *Workspace) Apply(event DomainEvent) {
 	switch e := event.(type) {
 	case *WorkspaceCreated:
 		workspace.Id = e.Id
@@ -275,11 +276,22 @@ func (workspace *Workspace) apply(event any) {
 			}
 		}
 		workspace.Workloads = workloads
+
+	case *WorkspaceDeleted:
+		workspace.deleted = true
 	}
 }
 
-func (workspace *Workspace) clearEvents() {
+func (workspace *Workspace) PendingEvents() []DomainEvent {
+	return workspace.events
+}
+
+func (workspace *Workspace) ClearPendingEvents() {
 	workspace.events = make([]DomainEvent, 0)
+}
+
+func (workspace *Workspace) Deleted() bool {
+	return workspace.deleted
 }
 
 func (workspace *Workspace) CreateOpencodeWorkload() error {
@@ -294,7 +306,7 @@ func (workspace *Workspace) CreateOpencodeWorkload() error {
 			AuthPassword: "password",
 		},
 	}
-	workspace.apply(event)
+	workspace.Apply(event)
 	workspace.events = append(workspace.events, event)
 	return nil
 }
@@ -309,7 +321,7 @@ func (workspace *Workspace) CreateSshWorkload() error {
 			Key: "workspaces_ssh_" + id.String()[0:10],
 		},
 	}
-	workspace.apply(event)
+	workspace.Apply(event)
 	workspace.events = append(workspace.events, event)
 	return nil
 
@@ -327,7 +339,7 @@ func (workspace *Workspace) CreateVscodeWorkload() error {
 			Password: "change-me-in-production",
 		},
 	}
-	workspace.apply(event)
+	workspace.Apply(event)
 	workspace.events = append(workspace.events, event)
 	return nil
 }
