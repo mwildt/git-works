@@ -146,6 +146,8 @@ customElements.define('gw-workspace-project', class extends LitElement {
         const name = this.project.path
             ? this.project.path.split('/').filter(part => part.length > 0).pop()
             : this.project.git_url;
+        const hasLocalChanges = this.status.has_changes
+            || (this.status.commits && this.status.commits.length > 0);
         return html`
             <gw-row-footer>
                 <div class="project-line">
@@ -174,7 +176,9 @@ customElements.define('gw-workspace-project', class extends LitElement {
                             ${this.showDownload ? html`
                                 <div class="download-menu">
                                     <button class="download-item" @click=${() => this.download('zip')}>Als ZIP herunterladen</button>
-                                    <button class="download-item" @click=${() => this.download('patch')}>Git-Patch (lokale Commits)</button>
+                                    ${hasLocalChanges ? html`
+                                        <button class="download-item" @click=${() => this.download('patch')}>Git-Patch (Commits + Arbeitsstand)</button>`
+                                    : undefined}
                                 </div>` : undefined}
                         </div>` : undefined}
                     <gw-button small icon="code-branch" @click=${() => this.showGit = true}>Git</gw-button>
