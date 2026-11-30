@@ -23,6 +23,7 @@ import (
 	"gtihub.com/mwildt/git-works/pkg/runtime"
 	workspaces "gtihub.com/mwildt/git-works/pkg/workspace"
 	"gtihub.com/mwildt/git-works/pkg/workspace/opencode"
+	"gtihub.com/mwildt/git-works/pkg/workspace/vscode"
 )
 
 type configuration struct {
@@ -53,7 +54,7 @@ func main() {
 		"GITLAB_ACTIONS_FILE", os.Getenv("GITLAB_ACTIONS_FILE"),
 		"GITLAB_BASE_URL", os.Getenv("GITLAB_BASE_URL"),
 		"SSH_ASKPASS", os.Getenv("SSH_ASKPASS"),
-		"OPENCODE_REMOTE_HOST", os.Getenv("OPENCODE_REMOTE_HOST"),
+		"WORKLOAD_HOST", os.Getenv("WORKLOAD_HOST"),
 	)
 
 	sessionManager := auth.NewSessionManager()
@@ -105,8 +106,14 @@ func main() {
 	opencodeService, opencodeProxyManager := func() (*opencode.Service, *opencode.ProxyManager) {
 		store := opencode.NewStore()
 		service := opencode.NewService(store, portmanager, opencodeActions)
-		opencode.NewController(service).SetUp(rootHandler)
 		proxyManager := opencode.NewProxyManager(store, "./static/opencode/")
+		return service, proxyManager
+	}()
+
+	vscodeService, vscodeProxyManager := func() (*vscode.Service, *vscode.ProxyManager) {
+		store := vscode.NewStore()
+		service := vscode.NewService(store, portmanager, opencodeActions)
+		proxyManager := vscode.NewProxyManager(store)
 		return service, proxyManager
 	}()
 
@@ -124,7 +131,7 @@ func main() {
 		workspaceInit := workspaces.NewWorkloadInitializer(workspaceRepo)
 		dispatcher.RegisterFunc(workspaceInit.Handle)
 
-		workspaceService := workspaces.NewService(workspaceRepo, gitClient, opencodeActions, tokenProvider, opencodeService)
+		workspaceService := workspaces.NewService(workspaceRepo, gitClient, opencodeActions, tokenProvider, opencodeService, vscodeService)
 
 		if workspaceController, err := workspaces.NewController(workspaceRepo, workspaceService, sessionManager, workspaceView); err != nil {
 			log.Fatal(err)
@@ -141,6 +148,14 @@ func main() {
 	if err = workspaceRepo.Replay(); err != nil {
 		log.Fatal(err)
 	}
+
+	// **********************************************************+
+	// VSCode laeuft nicht als aktivierter Workload auf "/", sondern
+	// auf einem Proxy im Sub-Path der App: /-/workspace/.../workload/.../vscode/
+	// (Route wird im vscode-Paket registriert)
+	// **********************************************************+
+	vscodeHandler := http.NewServeMux()
+	vscodeProxyManager.SetUp(vscodeHandler, workspaceRepo)
 
 	opencodeHandler.HandleFunc("PATCH /.git-works/session-mode", func(writer http.ResponseWriter, request *http.Request) {
 		cookie, err := request.Cookie(auth.SessionCookieName)
@@ -252,6 +267,10 @@ func main() {
 		Addr: appConfig.Host,
 		Handler: withTraceLog(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			slog.Default().Debug("request", "path", r.URL.Path)
+			if strings.HasPrefix(r.URL.Path, "/-/") {
+				sessionManager.Authenticated(vscodeHandler).ServeHTTP(w, r)
+				return
+			}
 			if cookie, err := r.Cookie(auth.SessionCookieName); err == http.ErrNoCookie {
 				rootHandler.ServeHTTP(w, r)
 			} else if session, err := sessionManager.Validate(cookie.Value); err != nil {

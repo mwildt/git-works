@@ -69,7 +69,7 @@ Ist nur aktiv, wenn `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` und eine Redirect-URI
 
 | Variable | Default | Beschreibung |
 |---|---|---|
-| `OPENCODE_REMOTE_HOST` | `127.0.0.1` | Host, unter dem die Opencode-/VSCode-Workloads erreichbar sind |
+| `WORKLOAD_HOST` | `127.0.0.1` | Host, unter dem die Workloads (Opencode/VSCode) erreichbar sind |
 | `WORKSPACE_START_PORT` | `9000` | Startport für die Portvergabe der Workloads |
 | `OPENCODE_TEMPLATE_FILE` | `opencode.json` | Template-Datei für die Opencode-Konfiguration pro Workload |
 | `VSCODE_TEMPLATE_FILE` | `vscode.json` | Template-Datei für die VSCode-Konfiguration pro Workload |
@@ -102,6 +102,7 @@ Hinweis: Der `Containerfile` setzt zusätzlich `PORT`, `WORKSPACE_BASE_DIR` und 
 
 | `PATCH /.git-works/session-mode` | Workspace-Mode der Session aktivieren/deaktivieren |
 | `/` (mit aktiver Session + Workload) | Proxy zum aktiven Opencode-Workload |
+| `/-/workspace/{workspaceId}/workload/{workloadId}/vscode/` (mit Session) | Proxy zum VSCode-Workload im Sub-Path der App (VSCode kann nicht als aktiver Workload aktiviert werden) |
 
 Workspace-/Projekt-/Workload-API (authentifiziert):
 
@@ -120,9 +121,11 @@ Workspace-/Projekt-/Workload-API (authentifiziert):
 | `POST /api/workspace/{workspaceId}/project/{projectId}/push` | Branch pushen |
 | `GET /api/workspace/{workspaceId}/workload/{workloadId}/status` | Workload-Status |
 | `POST /api/workspace/{workspaceId}/workload/{workloadId}/init` | Workload initialisieren |
-| `POST /api/workspace/{workspaceId}/workload/{workloadId}/run` | Workload (Opencode-Container) starten |
+| `POST /api/workspace/{workspaceId}/workload/{workloadId}/run` | Workload (Opencode-/VSCode-Container) starten |
 | `POST /api/workspace/{workspaceId}/workload/{workloadId}/stop` | Workload stoppen |
-| `POST /api/workspace/{workspaceId}/workload/{workloadId}/activate` | Workload für die Session aktivieren |
+| `POST /api/workspace/{workspaceId}/workload/{workloadId}/activate` | Workload für die Session aktivieren (nur OpenCode) |
+| `POST /api/workspace/{workspaceId}/vscode` | VSCode-Workload anlegen |
+| `GET /api/workspace/{workspaceId}/vscode` | VSCode-Workload-Konfiguration abrufen |
 
 ## Entwicklung
 

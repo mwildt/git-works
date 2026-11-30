@@ -3,11 +3,8 @@ package workspace
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
-	"log"
 	"log/slog"
 	"net/http"
-	"net/http/httputil"
 	"strings"
 	"time"
 	"uuid"
@@ -27,6 +24,16 @@ type CommitRequest struct {
 	Message string `json:"message"`
 }
 
+type Container struct {
+	Labels map[string]string `json:"Labels"`
+	Ports  []struct {
+		HostIP        string `json:"host_ip"`
+		HostPort      int    `json:"host_port"`
+		ContainerPort int    `json:"container_port"`
+		Protocol      string `json:"protocol"`
+	} `json:"Ports"`
+}
+
 type PushRequest struct {
 	Branch string `json:"branch"`
 }
@@ -38,6 +45,32 @@ func NewController(repo *Repository, service *Service, sessionManager *auth.Mana
 		sessionManager: sessionManager,
 		workspaceView:  workspaceView,
 	}, nil
+}
+
+func (ctrl *Controller) workloadState(writer http.ResponseWriter, request *http.Request) {
+	var containers []Container
+
+	if err := json.NewDecoder(request.Body).Decode(&containers); err != nil {
+		http.Error(writer, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	for _, container := range containers {
+		workloadId, ok := container.Labels["workload.id"]
+		if !ok {
+			continue
+		}
+		workloadType := container.Labels["workload.type"]
+		wlUuid, err := uuid.Parse(workloadId)
+		if err != nil {
+			slog.Default().Error("failed to parse workload id from request", slog.String("workloadId", workloadId))
+			continue
+		}
+		if err := ctrl.service.KillUnknownWorkload(request.Context(), workloadType, wlUuid); err != nil {
+			slog.Default().Error("failed to kill unknown workload", slog.String("workloadId", workloadId), slog.String("workloadType", workloadType), "error", err)
+		}
+	}
+	writer.WriteHeader(http.StatusOK)
 }
 
 func (ctrl *Controller) getWorksspace(w http.ResponseWriter, r *http.Request) {
@@ -54,6 +87,10 @@ func (ctrl *Controller) getWorksspace(w http.ResponseWriter, r *http.Request) {
 func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 
 	service := ctrl.service
+
+	// gemeinsamer Sync-Endpunkt fuer alle Workload-Typen (opencode, vscode):
+	// Container, die nicht mehr im Store sind, werden beendet
+	api.HandleFunc("POST /api/workload/state", ctrl.workloadState)
 
 	api.HandleFunc("GET /api/workspace", ctrl.sessionManager.Authenticated(http.HandlerFunc(ctrl.getWorksspace)))
 
@@ -378,6 +415,13 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			return
 		}
 
+		// Nur OpenCode-Workloads koennen als aktiver Workload aktiviert werden.
+		// VSCode laeuft stattdessen auf einem Proxy im Sub-Path "/-/...".
+		if workload.Type != "OpenCode" {
+			http.Error(writer, "only opencode workloads can be activated", http.StatusBadRequest)
+			return
+		}
+
 		status, err := ctrl.service.WorkloadStatus(request.Context(), workload)
 		if err != nil {
 			http.Error(writer, "invalid workload status", http.StatusBadRequest)
@@ -458,49 +502,6 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			Port:     vscodeConfig.Port,
 			Password: "", // Don't return password in response
 		})
-	})))
-
-	//	/-/workspace/a8c2acad-da80-4c60-a024-405519f614e1/workload/073dfe10-e97c-4d35-9d22-10e45854f56b/vscode/
-
-	api.HandleFunc("/-/workspace/{workspaceId}/workload/{workloadId}/vscode/", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		workspaceId, err := uuid.Parse(request.PathValue("workspaceId"))
-		if err != nil {
-			http.Error(writer, "invalid workspaceId", http.StatusBadRequest)
-			return
-		}
-
-		workloadId, err := uuid.Parse(request.PathValue("workloadId"))
-		if err != nil {
-			http.Error(writer, "invalid workloadId", http.StatusBadRequest)
-			return
-		}
-
-		_, workload, err := ctrl.repo.WorkloadById(request.Context(), workspaceId, workloadId)
-		if err != nil {
-			http.Error(writer, "invalid workloadId", http.StatusBadRequest)
-			return
-		}
-
-		prefix := fmt.Sprintf(
-			"/-/workspace/%s/workload/%s/vscode",
-			workspaceId.String(),
-			workloadId.String(),
-		)
-
-		if config, ok := workload.Data.(VscodeWorkloadConfiguration); !ok {
-			http.Error(writer, "invalid workloadId", http.StatusBadRequest)
-			return
-		} else if url, err := config.TargetUrl(); err != nil {
-			http.Error(writer, "invalid workloadId", http.StatusBadRequest)
-			return
-		} else {
-			log.Printf("WS request: %s", request.URL.String())
-			log.Printf("Upgrade: %s", request.Header.Get("Upgrade"))
-			log.Printf("Prefix: %s", prefix)
-			log.Printf("Target: %s", url.String())
-			proxy := httputil.NewSingleHostReverseProxy(url)
-			http.StripPrefix(prefix, proxy).ServeHTTP(writer, request)
-		}
 	})))
 
 	return nil

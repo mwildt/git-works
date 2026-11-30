@@ -65,7 +65,7 @@ func main() {
 
 		if body.Variables["JOB"] == "WORKLOAD_STATE" {
 			cmd := exec.Command("sh", "-c", `
-    podman ps --format json --filter label=workload.type=opencode |
+    podman ps --format json --filter label=workload.id |
     curl -fsS -X POST \
         -H 'Content-Type: application/json' \
         --data-binary @- \
@@ -114,6 +114,8 @@ func main() {
 			args := []string{
 				"run", "-d", "--replace", "--rm",
 				"--name", body.Variables["NAME"],
+				"--label", "workload.type=vscode",
+				"--label", "workload.id=" + body.Variables["WORKLOAD_ID"],
 				"--user", "0:0",
 				"-p", fmt.Sprintf("%s:8080", body.Variables["PORT"]),
 				"-v", fmt.Sprintf("./data/%s/workspace:/workspace", workspaceId),
