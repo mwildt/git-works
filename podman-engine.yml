@@ -1,0 +1,29 @@
+# Konfiguration der Podman-Socket-Engine (WORKLOAD_ENGINE=podman bzw. socket).
+# Pro Workload-Typ wird konfiguriert, welches Image, welcher Command und
+# welche Env-Variablen verwendet werden. Alle Werte duerfen text/template-
+# Platzhalter mit den Workload-Params enthalten, z.B. {{.oc_port}},
+# {{.flavour}}, {{.workload_id}}, {{.workspace_id}}.
+#
+# Image je Flavour: ueber "image" landet der Flavour im Tag
+# ({{.flavour}}), alternativ kann "flavour_images" pro Flavour ein
+# komplettes eigenes Image definieren. "fallback_image" greift, wenn der
+# Flavour leer ist (leerer Tag) oder kein image gesetzt ist.
+workloads:
+  opencode:
+    image: "ghcr.io/mwildt/git-works-opencode:{{.flavour}}"
+    fallback_image: "ghcr.io/mwildt/git-works-opencode:latest"
+    container_port: 4096
+    mount_target: /workspace
+    command: ["serve", "--hostname", "0.0.0.0", "--port", "4096"]
+    env:
+      OPENCODE_SERVER_PASSWORD: "{{.oc_password}}"
+      OPENCODE_FLAVOUR: "{{.oc_flavour}}"
+      GITLAB_TOKEN: "{{.config_gitlab_token}}"
+  vscode:
+    image: "ghcr.io/mwildt/git-works-vscode:latest"
+    container_port: 8080
+    mount_target: /home/coder/project
+    command: ["--bind-addr", "0.0.0.0:8080", "/home/coder/project"]
+    env:
+      PASSWORD: "{{.vscode_password}}"
+      GITLAB_TOKEN: "{{.config_gitlab_token}}"
