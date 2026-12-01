@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 	"uuid"
@@ -45,7 +46,7 @@ func assetVersion() string {
 			return v
 		}
 	}
-	return "dev"
+	return strconv.FormatInt(time.Now().UnixNano(), 36)
 }
 
 func registerWebUIRoutes(mux *http.ServeMux, version string) {

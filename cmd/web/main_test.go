@@ -18,8 +18,8 @@ func TestAssetVersionFromEnv(t *testing.T) {
 func TestAssetVersionFromGit(t *testing.T) {
 	t.Setenv("APP_VERSION", "")
 	got := assetVersion()
-	if got == "" || got == "dev" {
-		t.Skipf("no git commit available in test environment, got %q", got)
+	if got == "" {
+		t.Skipf("no version available in test environment, got %q", got)
 	}
 }
 
