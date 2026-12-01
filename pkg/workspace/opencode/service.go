@@ -47,6 +47,7 @@ type StartOpencodeCommand struct {
 	WorkloadId  uuid.UUID
 	WorkspaceId uuid.UUID
 	Basedir     string
+	Flavour     string
 }
 
 type OpencodeCommand struct {
@@ -76,6 +77,11 @@ func (service *Service) StartWorkload(ctx context.Context, command StartOpencode
 		return err
 	}
 
+	flavour := command.Flavour
+	if flavour == "" {
+		flavour = DefaultFlavour
+	}
+
 	host := config.GetEnv("WORKLOAD_HOST", "127.0.0.1")
 	ocConfig := OpenCodeRuntimeConfig{
 		Command:  command,
@@ -97,6 +103,7 @@ func (service *Service) StartWorkload(ctx context.Context, command StartOpencode
 		"oc_password":         ocConfig.Password,
 		"oc_host":             ocConfig.Host,
 		"oc_port":             strconv.Itoa(ocConfig.Port),
+		"oc_flavour":          flavour,
 	}
 
 	err = service.engine.Start(context.Background(), engine.Workload{

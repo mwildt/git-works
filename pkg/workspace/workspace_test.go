@@ -61,6 +61,49 @@ func TestServiceRepo(t *testing.T) {
 		}
 	})
 
+	t.Run("create with flavour", func(t *testing.T) {
+		res, err := service.Create(ctx, CreateRequest{Flavour: "go"})
+		if err != nil {
+			t.Fatalf("Error creating service: %s", err)
+		}
+		if res.Flavour != "go" {
+			t.Fatalf("Expected flavour go, but was %s", res.Flavour)
+		}
+	})
+
+	t.Run("create defaults flavour to node", func(t *testing.T) {
+		res, err := service.Create(ctx, CreateRequest{})
+		if err != nil {
+			t.Fatalf("Error creating service: %s", err)
+		}
+		if res.Flavour != "node" {
+			t.Fatalf("Expected default flavour node, but was %s", res.Flavour)
+		}
+	})
+
+	t.Run("create rejects unknown flavour", func(t *testing.T) {
+		if _, err := service.Create(ctx, CreateRequest{Flavour: "rust"}); err == nil {
+			t.Fatal("Expected error for unknown flavour")
+		}
+	})
+
+	t.Run("flavour is set on opencode workload", func(t *testing.T) {
+		ws := domain.NewWorkspace("malte", "flavour-ws", "python")
+		if err := ws.CreateOpencodeWorkload(); err != nil {
+			t.Fatalf("unable to create opencode workload: %s", err)
+		}
+		if len(ws.Workloads) != 1 {
+			t.Fatalf("expected 1 workload, found %d", len(ws.Workloads))
+		}
+		config, ok := ws.Workloads[0].Data.(domain.OpencodeWorkloadConfiguration)
+		if !ok {
+			t.Fatalf("expected OpencodeWorkloadConfiguration, got %T", ws.Workloads[0].Data)
+		}
+		if config.Flavour != "python" {
+			t.Errorf("expected flavour python on workload, got %q", config.Flavour)
+		}
+	})
+
 }
 
 func TestAggregateRepo(t *testing.T) {
@@ -102,7 +145,7 @@ func TestAggregateRepo(t *testing.T) {
 			t.Fatalf("Error creating repository: %s", err)
 		}
 
-		ws := domain.NewWorkspace("malte", "")
+		ws := domain.NewWorkspace("malte", "", "go")
 
 		err = repo.Save(ctx, ws)
 		if err != nil {
@@ -136,7 +179,7 @@ func TestAggregateRepo(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Error creating repository: %s", err)
 		}
-		ws := domain.NewWorkspace("malte", "")
+		ws := domain.NewWorkspace("malte", "", "")
 		err = repo.Save(ctx, ws)
 		if err != nil {
 			t.Fatalf("Error saving workspace: %s", err)

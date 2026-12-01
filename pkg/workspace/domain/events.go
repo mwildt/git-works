@@ -34,6 +34,7 @@ type WorkspaceCreated struct {
 	Id      uuid.UUID
 	Name    string
 	Owner   string
+	Flavour string `json:"flavour,omitempty"`
 	Created time.Time
 }
 
