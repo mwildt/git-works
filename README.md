@@ -71,6 +71,7 @@ Ist nur aktiv, wenn `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` und eine Redirect-URI
 |---|---|---|
 | `WORKLOAD_HOST` | `127.0.0.1` | Host, unter dem die Workloads (Opencode/VSCode) erreichbar sind |
 | `WORKSPACE_START_PORT` | `9000` | Startport für die Portvergabe der Workloads |
+| `WORKLOAD_ENGINE` | `gitlab` | Engine zum Starten/Stoppen der Workloads; aktuell nur `gitlab` (GitLab-CI-Pipelines), Docker/Kubernetes als weitere Backends vorgesehen |
 | `OPENCODE_TEMPLATE_FILE` | `opencode.json` | Template-Datei für die Opencode-Konfiguration pro Workload |
 | `VSCODE_TEMPLATE_FILE` | `vscode.json` | Template-Datei für die VSCode-Konfiguration pro Workload |
 

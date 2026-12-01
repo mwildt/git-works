@@ -13,6 +13,7 @@ import (
 	"uuid"
 
 	"gtihub.com/mwildt/git-works/pkg/auth"
+	"gtihub.com/mwildt/git-works/pkg/engine"
 	"gtihub.com/mwildt/git-works/pkg/misc"
 )
 
@@ -62,6 +63,7 @@ func (ctrl *Controller) workloadState(writer http.ResponseWriter, request *http.
 		return
 	}
 
+	workloads := make([]engine.Workload, 0, len(containers))
 	for _, container := range containers {
 		workloadId, ok := container.Labels["workload.id"]
 		if !ok {
@@ -73,10 +75,9 @@ func (ctrl *Controller) workloadState(writer http.ResponseWriter, request *http.
 			slog.Default().Error("failed to parse workload id from request", slog.String("workloadId", workloadId))
 			continue
 		}
-		if err := ctrl.service.KillUnknownWorkload(request.Context(), workloadType, wlUuid); err != nil {
-			slog.Default().Error("failed to kill unknown workload", slog.String("workloadId", workloadId), slog.String("workloadType", workloadType), "error", err)
-		}
+		workloads = append(workloads, engine.Workload{Id: wlUuid, Type: workloadType})
 	}
+	ctrl.service.ReconcileListedWorkloads(request.Context(), workloads)
 	writer.WriteHeader(http.StatusOK)
 }
 

@@ -17,6 +17,7 @@ import (
 	"gtihub.com/mwildt/git-works/pkg/actions"
 	"gtihub.com/mwildt/git-works/pkg/auth"
 	"gtihub.com/mwildt/git-works/pkg/config"
+	"gtihub.com/mwildt/git-works/pkg/engine"
 	"gtihub.com/mwildt/git-works/pkg/events"
 	"gtihub.com/mwildt/git-works/pkg/git"
 	"gtihub.com/mwildt/git-works/pkg/gitlab"
@@ -106,14 +107,21 @@ func main() {
 	// Workspace Init
 	// **********************************************************+
 
+	workloadEngine, err := engine.NewFromEnv(opencodeActions)
+	if err != nil {
+		log.Fatal(err)
+	}
+	slog.Default().Info("workload engine selected", "engine", config.GetEnv("WORKLOAD_ENGINE", "gitlab"))
+
 	opencodeStore := opencode.NewStore()
-	opencodeService := opencode.NewService(opencodeStore, portmanager, opencodeActions)
+	opencodeService := opencode.NewService(opencodeStore, portmanager, workloadEngine)
 	opencodeProxyManager := opencode.NewProxyManager(opencodeStore, "./static/opencode/")
 
 	vscodeStore := vscode.NewStore()
-	vscodeService := vscode.NewService(vscodeStore, portmanager, opencodeActions)
+	vscodeService := vscode.NewService(vscodeStore, portmanager, workloadEngine)
 	vscodeProxyManager := vscode.NewProxyManager(vscodeStore)
 
+	var workspaceService *workspaces.Service
 	workspaceRepo := func() (workspaceRepo *workspaces.Repository) {
 		logFile := config.GetEnv("WORKSPACE_LOG", "./data/workspace.v2.log")
 
@@ -131,7 +139,7 @@ func main() {
 		projectCreateListener := workspaces.NewProjectCreateListener(workspaceRepo, gitClient, tokenProvider)
 		dispatcher.RegisterFunc(projectCreateListener.Handle)
 
-		workspaceService := workspaces.NewService(workspaceRepo, gitClient, opencodeActions, tokenProvider, opencodeService, vscodeService)
+		workspaceService = workspaces.NewService(workspaceRepo, gitClient, tokenProvider, opencodeService, vscodeService)
 
 		if workspaceController, err := workspaces.NewController(workspaceRepo, workspaceService, sessionManager, workspaceView); err != nil {
 			log.Fatal(err)
@@ -281,8 +289,10 @@ func main() {
 
 	go func() {
 		time.Sleep(1 * time.Second)
-		if _, err := opencodeActions.Send(context.Background(), "workload.sync", map[string]string{}); err != nil {
-			slog.Default().Error("unable to send opencode actions", "error", err)
+		if err := workloadEngine.List(context.Background(), func(workloads []engine.Workload) {
+			workspaceService.ReconcileListedWorkloads(context.Background(), workloads)
+		}); err != nil {
+			slog.Default().Error("unable to list workloads", "error", err)
 		}
 
 	}()
