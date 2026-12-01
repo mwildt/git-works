@@ -66,3 +66,10 @@ func (e *GitLabEngine) Health(ctx context.Context, workload Workload) (bool, err
 	}
 	return res.StatusCode == 200, nil
 }
+
+// List stoesst die workload.sync-Pipeline an. Das Ergebnis kommt asynchron
+// ueber den HTTP-Callback (POST /api/workload/state) zurueck und wird dort
+// serverseitig abgeglichen, daher wird onListed hier nicht aufgerufen.
+func (e *GitLabEngine) List(ctx context.Context, onListed func([]Workload)) error {
+	return e.send(ctx, "workload.sync", nil)
+}

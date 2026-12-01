@@ -12,6 +12,7 @@ import (
 	"uuid"
 
 	"gtihub.com/mwildt/git-works/pkg/auth"
+	"gtihub.com/mwildt/git-works/pkg/engine"
 	"gtihub.com/mwildt/git-works/pkg/git"
 	"gtihub.com/mwildt/git-works/pkg/gitlab"
 	"gtihub.com/mwildt/git-works/pkg/workspace/domain"
@@ -196,6 +197,16 @@ func (s *Service) WorkloadStart(ctx context.Context, workspace *Workspace, workl
 		})
 	}
 	return errors.New("workload cnnot be started")
+}
+
+// ReconcileListedWorkloads gleicht eine vom Engine-Backend gemeldete Liste
+// laufender Workloads mit dem Store ab: unbekannte Workloads werden beendet.
+func (s *Service) ReconcileListedWorkloads(ctx context.Context, workloads []engine.Workload) {
+	for _, workload := range workloads {
+		if err := s.KillUnknownWorkload(ctx, workload.Type, workload.Id); err != nil {
+			slog.Default().Error("failed to kill unknown workload", slog.String("workloadId", workload.Id.String()), slog.String("workloadType", workload.Type), "error", err)
+		}
+	}
 }
 
 func (s *Service) KillUnknownWorkload(ctx context.Context, workloadType string, workloadId uuid.UUID) error {

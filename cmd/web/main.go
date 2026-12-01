@@ -121,6 +121,7 @@ func main() {
 	vscodeService := vscode.NewService(vscodeStore, portmanager, workloadEngine)
 	vscodeProxyManager := vscode.NewProxyManager(vscodeStore)
 
+	var workspaceService *workspaces.Service
 	workspaceRepo := func() (workspaceRepo *workspaces.Repository) {
 		logFile := config.GetEnv("WORKSPACE_LOG", "./data/workspace.v2.log")
 
@@ -138,7 +139,7 @@ func main() {
 		projectCreateListener := workspaces.NewProjectCreateListener(workspaceRepo, gitClient, tokenProvider)
 		dispatcher.RegisterFunc(projectCreateListener.Handle)
 
-		workspaceService := workspaces.NewService(workspaceRepo, gitClient, tokenProvider, opencodeService, vscodeService)
+		workspaceService = workspaces.NewService(workspaceRepo, gitClient, tokenProvider, opencodeService, vscodeService)
 
 		if workspaceController, err := workspaces.NewController(workspaceRepo, workspaceService, sessionManager, workspaceView); err != nil {
 			log.Fatal(err)
@@ -288,8 +289,10 @@ func main() {
 
 	go func() {
 		time.Sleep(1 * time.Second)
-		if _, err := opencodeActions.Send(context.Background(), "workload.sync", map[string]string{}); err != nil {
-			slog.Default().Error("unable to send opencode actions", "error", err)
+		if err := workloadEngine.List(context.Background(), func(workloads []engine.Workload) {
+			workspaceService.ReconcileListedWorkloads(context.Background(), workloads)
+		}); err != nil {
+			slog.Default().Error("unable to list workloads", "error", err)
 		}
 
 	}()
