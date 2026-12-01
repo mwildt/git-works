@@ -273,7 +273,11 @@ func main() {
 		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
 	})
 
-	rootHandler.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.Dir("./static/git-works"))))
+	staticFS := http.StripPrefix("/static/", http.FileServer(http.Dir("./static/git-works")))
+	rootHandler.Handle("GET /static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		staticFS.ServeHTTP(w, r)
+	}))
 
 	rootHandler.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFile(w, r, path.Join("./static/git-works", "index.html"))
