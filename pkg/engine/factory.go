@@ -16,7 +16,7 @@ func NewFromEnv(actionsClient *actions.Client) (Engine, error) {
 	case "gitlab":
 		return NewGitLabEngine(actionsClient), nil
 	case "podman", "socket":
-		return NewPodmanEngine(), nil
+		return NewPodmanEngine()
 	default:
 		return nil, fmt.Errorf("unsupported WORKLOAD_ENGINE %q", name)
 	}

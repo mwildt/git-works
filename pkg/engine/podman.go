@@ -27,16 +27,24 @@ type PodmanEngine struct {
 	socketPath string
 	apiVersion string
 	client     *http.Client
+	cfg        podmanEngineConfig
 }
 
-func NewPodmanEngine() *PodmanEngine {
+// NewPodmanEngine laedt die Engine-Konfiguration aus PODMAN_ENGINE_FILE
+// (Default "podman-engine.yml"); fehlt die Datei, greifen eingebaute Defaults.
+func NewPodmanEngine() (*PodmanEngine, error) {
+	cfg, err := loadPodmanConfig(config.GetEnv("PODMAN_ENGINE_FILE", "podman-engine.yml"))
+	if err != nil {
+		return nil, err
+	}
 	return newPodmanEngine(
 		config.GetEnv("PODMAN_SOCKET", defaultPodmanSocket()),
 		config.GetEnv("PODMAN_API_VERSION", "v4.0.0"),
-	)
+		cfg,
+	), nil
 }
 
-func newPodmanEngine(socket, apiVersion string) *PodmanEngine {
+func newPodmanEngine(socket, apiVersion string, cfg podmanEngineConfig) *PodmanEngine {
 	socketPath := strings.TrimPrefix(socket, "unix://")
 	apiVersion = strings.Trim(apiVersion, "/")
 	transport := &http.Transport{
@@ -48,6 +56,7 @@ func newPodmanEngine(socket, apiVersion string) *PodmanEngine {
 		socketPath: socketPath,
 		apiVersion: apiVersion,
 		client:     &http.Client{Transport: transport, Timeout: 60 * time.Second},
+		cfg:        cfg,
 	}
 }
 
@@ -104,28 +113,6 @@ func containerName(workload Workload) string {
 	return fmt.Sprintf("gw-%s-%s", workload.Type, workload.Id.String())
 }
 
-func imageFor(workloadType string) (string, error) {
-	switch workloadType {
-	case "opencode":
-		return config.GetEnv("OPENCODE_IMAGE", "ghcr.io/mwildt/git-works-opencode:latest"), nil
-	case "vscode":
-		return config.GetEnv("VSCODE_IMAGE", "ghcr.io/mwildt/git-works-vscode:latest"), nil
-	}
-	return "", fmt.Errorf("unknown workload type %q", workloadType)
-}
-
-// containerPort ist der Port, auf dem der Workload im Container horcht
-// (opencode serve: 4096, code-server: 8080).
-func containerPort(workloadType string) (int, error) {
-	switch workloadType {
-	case "opencode":
-		return 4096, nil
-	case "vscode":
-		return 8080, nil
-	}
-	return 0, fmt.Errorf("unknown workload type %q", workloadType)
-}
-
 func hostPort(workload Workload) (int, error) {
 	raw := workload.Params["port"]
 	if workload.Type == "opencode" {
@@ -164,44 +151,6 @@ func workspaceMount(workload Workload) (string, error) {
 	return abs, nil
 }
 
-func workloadEnv(workload Workload) []string {
-	env := []string{}
-	add := func(key, value string) {
-		if value != "" {
-			env = append(env, key+"="+value)
-		}
-	}
-	switch workload.Type {
-	case "opencode":
-		add("OPENCODE_SERVER_PASSWORD", workload.Params["oc_password"])
-		add("OPENCODE_FLAVOUR", workload.Params["oc_flavour"])
-	case "vscode":
-		add("PASSWORD", workload.Params["vscode_password"])
-	}
-	add("GITLAB_TOKEN", workload.Params["config_gitlab_token"])
-	return env
-}
-
-func workloadCommand(workload Workload) []string {
-	switch workload.Type {
-	case "opencode":
-		return []string{"serve", "--hostname", "0.0.0.0", "--port", "4096"}
-	case "vscode":
-		return []string{"--bind-addr", "0.0.0.0:8080", "/home/coder/project"}
-	}
-	return nil
-}
-
-func workloadMountTarget(workloadType string) (string, error) {
-	switch workloadType {
-	case "opencode":
-		return "/workspace", nil
-	case "vscode":
-		return "/home/coder/project", nil
-	}
-	return "", fmt.Errorf("unknown workload type %q", workloadType)
-}
-
 type portMapping struct {
 	HostIP        string `json:"host_ip,omitempty"`
 	HostPort      int    `json:"host_port"`
@@ -227,11 +176,16 @@ type createContainerRequest struct {
 }
 
 func (e *PodmanEngine) Start(ctx context.Context, workload Workload) error {
-	image, err := imageFor(workload.Type)
+	wc, err := e.workloadConfig(workload.Type)
 	if err != nil {
 		return err
 	}
-	cPort, err := containerPort(workload.Type)
+	data := templateData(workload)
+	image, err := wc.resolveImage(data)
+	if err != nil {
+		return err
+	}
+	cPort, err := wc.containerPort(workload.Type)
 	if err != nil {
 		return err
 	}
@@ -243,14 +197,22 @@ func (e *PodmanEngine) Start(ctx context.Context, workload Workload) error {
 	if err != nil {
 		return err
 	}
-	target, err := workloadMountTarget(workload.Type)
+	target, err := wc.mountTarget(workload.Type)
+	if err != nil {
+		return err
+	}
+	env, err := wc.resolveEnv(data)
+	if err != nil {
+		return err
+	}
+	command, err := wc.resolveCommand(data)
 	if err != nil {
 		return err
 	}
 	spec := createContainerRequest{
 		Name:  containerName(workload),
 		Image: image,
-		Env:   workloadEnv(workload),
+		Env:   env,
 		Labels: map[string]string{
 			"git-works.managed": "true",
 			"workload.id":       workload.Id.String(),
@@ -269,7 +231,7 @@ func (e *PodmanEngine) Start(ctx context.Context, workload Workload) error {
 			Destination: target,
 			Options:     []string{"bind", "rw"},
 		}},
-		Command: workloadCommand(workload),
+		Command: command,
 	}
 	status, body, err := e.do(ctx, http.MethodPost, e.url("/containers/create"), spec)
 	if err != nil {

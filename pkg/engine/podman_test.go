@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -110,7 +111,7 @@ func newFakePodman(t *testing.T) (*PodmanEngine, *fakePodman) {
 	server.Start()
 	t.Cleanup(server.Close)
 
-	return newPodmanEngine(socket, "v4.0.0"), fake
+	return newPodmanEngine(socket, "v4.0.0", defaultPodmanConfig()), fake
 }
 
 func testWorkload(workloadType string) Workload {
@@ -215,6 +216,84 @@ func TestPodmanEngineVscodeSpec(t *testing.T) {
 	}
 	if !foundPassword {
 		t.Errorf("expected PASSWORD env, got %v", spec.Env)
+	}
+}
+
+func TestPodmanEngineYamlConfigFlavourImage(t *testing.T) {
+	dataDir := t.TempDir()
+	t.Setenv("DATA_DIR", dataDir)
+	yamlFile := filepath.Join(t.TempDir(), "engine.yml")
+	yamlContent := `
+workloads:
+  opencode:
+    image: "registry.example/opencode:{{.flavour}}"
+    fallback_image: "registry.example/opencode:latest"
+    flavour_images:
+      java: "registry.example/opencode-java:1.0"
+    container_port: 4096
+    mount_target: /workspace
+    command: ["serve", "--flavour", "{{.flavour}}"]
+    env:
+      OPENCODE_SERVER_PASSWORD: "{{.oc_password}}"
+      CUSTOM_LABEL: "wl-{{.workload_id}}"
+`
+	if err := os.WriteFile(yamlFile, []byte(yamlContent), 0644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := loadPodmanConfig(yamlFile)
+	if err != nil {
+		t.Fatalf("loadPodmanConfig: %v", err)
+	}
+	eng, fake := newFakePodman(t)
+	eng.cfg = cfg
+
+	ctx := context.Background()
+	workload := testWorkload("opencode")
+	workload.Params["oc_flavour"] = "go"
+	if err := eng.Start(ctx, workload); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	fake.mu.Lock()
+	spec := fake.lastSpec
+	fake.mu.Unlock()
+	if spec.Image != "registry.example/opencode:go" {
+		t.Errorf("image = %q, want flavour tag", spec.Image)
+	}
+	if len(spec.Command) != 3 || spec.Command[2] != "go" {
+		t.Errorf("command = %v, want rendered flavour", spec.Command)
+	}
+	foundCustom := false
+	for _, e := range spec.Env {
+		if e == "CUSTOM_LABEL=wl-"+workload.Id.String() {
+			foundCustom = true
+		}
+	}
+	if !foundCustom {
+		t.Errorf("expected rendered CUSTOM_LABEL env, got %v", spec.Env)
+	}
+
+	javaWorkload := testWorkload("opencode")
+	javaWorkload.Params["oc_flavour"] = "java"
+	if err := eng.Start(ctx, javaWorkload); err != nil {
+		t.Fatalf("Start java: %v", err)
+	}
+	fake.mu.Lock()
+	spec = fake.lastSpec
+	fake.mu.Unlock()
+	if spec.Image != "registry.example/opencode-java:1.0" {
+		t.Errorf("flavour_images override = %q", spec.Image)
+	}
+
+	emptyFlavour := testWorkload("opencode")
+	emptyFlavour.Params["oc_flavour"] = ""
+	if err := eng.Start(ctx, emptyFlavour); err != nil {
+		t.Fatalf("Start empty flavour: %v", err)
+	}
+	fake.mu.Lock()
+	spec = fake.lastSpec
+	fake.mu.Unlock()
+	if spec.Image != "registry.example/opencode:latest" {
+		t.Errorf("fallback image = %q", spec.Image)
 	}
 }
 
