@@ -49,14 +49,22 @@ func assetVersion() string {
 }
 
 func registerWebUIRoutes(mux *http.ServeMux, version string) {
-	staticFS := http.StripPrefix("/static/", http.FileServer(http.Dir("./static/git-works")))
-	mux.Handle("GET /static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("v") == version {
-			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-		} else {
-			w.Header().Set("Cache-Control", "no-cache")
+	cacheControl := func(v string) string {
+		if v == version {
+			return "public, max-age=31536000, immutable"
 		}
-		staticFS.ServeHTTP(w, r)
+		return "no-cache"
+	}
+
+	unversionedFS := http.StripPrefix("/static/", http.FileServer(http.Dir("./static/git-works")))
+	mux.Handle("GET /static/{v}/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", cacheControl(r.PathValue("v")))
+		http.StripPrefix("/static/"+r.PathValue("v")+"/", http.FileServer(http.Dir("./static/git-works"))).ServeHTTP(w, r)
+	}))
+
+	mux.Handle("GET /static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		unversionedFS.ServeHTTP(w, r)
 	}))
 
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
@@ -67,7 +75,7 @@ func registerWebUIRoutes(mux *http.ServeMux, version string) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write(bytes.Replace(index, []byte(`src="/static/index.js"`), []byte(`src="/static/index.js?v=`+version+`"`), 1))
+		_, _ = w.Write(bytes.Replace(index, []byte(`src="/static/index.js"`), []byte(`src="/static/`+version+`/index.js"`), 1))
 	})
 }
 

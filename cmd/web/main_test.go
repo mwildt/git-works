@@ -39,35 +39,30 @@ func TestWebUIRoutes(t *testing.T) {
 	if cc := resp.Header.Get("Cache-Control"); cc != "no-cache" {
 		t.Errorf("GET / Cache-Control = %q, want no-cache", cc)
 	}
-	if !strings.Contains(string(body), `src="/static/index.js?v=testv1"`) {
+	if !strings.Contains(string(body), `src="/static/testv1/index.js"`) {
 		t.Errorf("GET / body does not contain versioned script URL:\n%s", body)
 	}
 
-	resp, err = http.Get(srv.URL + "/static/index.js?v=testv1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	t.Logf("status %d for versioned asset", resp.StatusCode)
-	if cc := resp.Header.Get("Cache-Control"); cc != "public, max-age=31536000, immutable" {
-		t.Errorf("GET /static/index.js?v=testv1 Cache-Control = %q, want immutable", cc)
-	}
-
-	resp, err = http.Get(srv.URL + "/static/index.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	if cc := resp.Header.Get("Cache-Control"); cc != "no-cache" {
-		t.Errorf("GET /static/index.js Cache-Control = %q, want no-cache", cc)
+	get := func(path string) (string, int) {
+		resp, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		_, _ = io.Copy(io.Discard, resp.Body)
+		return resp.Header.Get("Cache-Control"), resp.StatusCode
 	}
 
-	resp, err = http.Get(srv.URL + "/static/index.js?v=stale")
-	if err != nil {
-		t.Fatal(err)
+	if cc, code := get("/static/testv1/index.js"); code != 200 || cc != "public, max-age=31536000, immutable" {
+		t.Errorf("versioned asset: code=%d Cache-Control=%q, want 200 + immutable", code, cc)
 	}
-	resp.Body.Close()
-	if cc := resp.Header.Get("Cache-Control"); cc != "no-cache" {
-		t.Errorf("GET /static/index.js?v=stale Cache-Control = %q, want no-cache", cc)
+	if cc, code := get("/static/testv1/components/app.js"); code != 200 || cc != "public, max-age=31536000, immutable" {
+		t.Errorf("versioned module: code=%d Cache-Control=%q, want 200 + immutable", code, cc)
+	}
+	if cc, code := get("/static/stale/index.js"); code != 200 || cc != "no-cache" {
+		t.Errorf("stale version: code=%d Cache-Control=%q, want 200 + no-cache", code, cc)
+	}
+	if cc, code := get("/static/index.js"); code != 200 || cc != "no-cache" {
+		t.Errorf("unversioned asset: code=%d Cache-Control=%q, want 200 + no-cache", code, cc)
 	}
 }
