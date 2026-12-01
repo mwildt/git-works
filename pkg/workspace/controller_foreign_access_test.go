@@ -19,6 +19,7 @@ import (
 
 	"gtihub.com/mwildt/git-works/pkg/actions"
 	"gtihub.com/mwildt/git-works/pkg/auth"
+	"gtihub.com/mwildt/git-works/pkg/engine"
 	"gtihub.com/mwildt/git-works/pkg/events"
 	"gtihub.com/mwildt/git-works/pkg/git"
 	"gtihub.com/mwildt/git-works/pkg/gitlab"
@@ -95,10 +96,11 @@ requests:
 		t.Fatal(err)
 	}
 
+	workloadEngine := engine.NewGitLabEngine(actionsClient)
 	ocStore := opencode.NewStore()
-	ocService := opencode.NewService(ocStore, runtime.NewPortManager(19000), actionsClient)
+	ocService := opencode.NewService(ocStore, runtime.NewPortManager(19000), workloadEngine)
 	vsStore := vscode.NewStore()
-	vsService := vscode.NewService(vsStore, runtime.NewPortManager(19000), actionsClient)
+	vsService := vscode.NewService(vsStore, runtime.NewPortManager(19000), workloadEngine)
 
 	sessions := auth.NewSessionManager()
 	tokenProvider := gitlab.NewTokenProvider(sessions, auth.NewOIDCClient("https://gitlab.invalid", auth.OIDCConfig{}))
@@ -112,7 +114,7 @@ requests:
 	}
 	dispatcher.RegisterFunc(NewWorkloadInitializer(repo).Handle)
 
-	service := NewService(repo, git.NewGit(), actionsClient, tokenProvider, ocService, vsService)
+	service := NewService(repo, git.NewGit(), tokenProvider, ocService, vsService)
 	controller, err := NewController(repo, service, sessions, view)
 	if err != nil {
 		t.Fatal(err)

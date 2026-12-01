@@ -3,9 +3,7 @@ package opencode
 import (
 	"context"
 	"encoding/base64"
-	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
 	"path"
@@ -13,8 +11,8 @@ import (
 	"time"
 	"uuid"
 
-	"gtihub.com/mwildt/git-works/pkg/actions"
 	"gtihub.com/mwildt/git-works/pkg/config"
+	"gtihub.com/mwildt/git-works/pkg/engine"
 )
 
 type PortManager interface {
@@ -24,7 +22,7 @@ type PortManager interface {
 
 type Service struct {
 	portManager PortManager
-	actions     *actions.Client
+	engine      engine.Engine
 	store       *Store
 }
 
@@ -55,10 +53,10 @@ type OpencodeCommand struct {
 	WorkloadId uuid.UUID
 }
 
-func NewService(store *Store, portManager PortManager, actions *actions.Client) *Service {
+func NewService(store *Store, portManager PortManager, eng engine.Engine) *Service {
 	return &Service{
 		portManager: portManager,
-		actions:     actions,
+		engine:      eng,
 		store:       store,
 	}
 }
@@ -101,14 +99,15 @@ func (service *Service) StartWorkload(ctx context.Context, command StartOpencode
 		"oc_port":             strconv.Itoa(ocConfig.Port),
 	}
 
-	res, err := service.actions.Send(context.Background(), "opencode.start", parameter)
-
+	err = service.engine.Start(context.Background(), engine.Workload{
+		Id:          command.WorkloadId,
+		WorkspaceId: command.WorkspaceId,
+		Type:        "opencode",
+		Params:      parameter,
+	})
 	if err != nil {
 		slog.Default().Error("Failed to start workload", "command", command, "error", err)
 		return err
-	} else if res.StatusCode >= 300 {
-		slog.Default().Error("Failed to start workload", "command", command, "status_code", res.StatusCode)
-		return errors.New(res.Status)
 	}
 
 	service.store.Put(&ocConfig)
@@ -136,13 +135,17 @@ func (service *Service) GetWorkloadState(ctx context.Context, command OpencodeCo
 		"oc_port":          strconv.Itoa(ocWorkloadConfig.Port),
 		"oc_authorization": fmt.Sprintf("Basic %s", ocWorkloadConfig.BasicAuth()),
 	}
-	res, err := service.actions.Send(context.Background(), "opencode.health", params)
+	up, err := service.engine.Health(context.Background(), engine.Workload{
+		Id:          command.WorkloadId,
+		WorkspaceId: ocWorkloadConfig.Command.WorkspaceId,
+		Type:        "opencode",
+		Params:      params,
+	})
 	if err != nil {
 		slog.Default().Warn("unable to run opencode.health", "error", err.Error())
 		return WorkloadState{Id: command.WorkloadId, State: "down", Port: 0, LastActivity: ocWorkloadConfig.LastActivity}, nil
-	} else if res.StatusCode != 200 {
-		body, _ := io.ReadAll(res.Body)
-		slog.Default().Warn("status != 200 when running opencode.health", "status", res.StatusCode, "code", res.StatusCode, "body", string(body))
+	} else if !up {
+		slog.Default().Warn("status != 200 when running opencode.health")
 		return WorkloadState{Id: command.WorkloadId, State: "failure", Port: 0, LastActivity: ocWorkloadConfig.LastActivity}, nil
 	}
 	return WorkloadState{Id: command.WorkloadId, State: "up", Port: ocWorkloadConfig.Port, LastActivity: ocWorkloadConfig.LastActivity}, nil
@@ -154,16 +157,14 @@ func (service *Service) TouchWorkload(ctx context.Context, command OpencodeComma
 
 func (service *Service) StopWorkload(ctx context.Context, command OpencodeCommand) error {
 	slog.Default().Info("stop workload", "command", command)
-	parameter := map[string]string{
-		"workload_id": command.WorkloadId.String(),
-	}
-	res, err := service.actions.Send(context.Background(), "opencode.stop", parameter)
+	err := service.engine.Stop(context.Background(), engine.Workload{
+		Id:     command.WorkloadId,
+		Type:   "opencode",
+		Params: map[string]string{"workload_id": command.WorkloadId.String()},
+	})
 	if err != nil {
 		slog.Default().Error("Failed to stop workload", "command", command, "error", err)
 		return err
-	} else if res.StatusCode >= 300 {
-		slog.Default().Error("Failed to stop workload", "command", command, "status_code", res.StatusCode)
-		return errors.New(res.Status)
 	}
 	service.portManager.ReleaseAll(command.WorkloadId)
 	return nil

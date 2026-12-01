@@ -11,7 +11,6 @@ import (
 	"time"
 	"uuid"
 
-	"gtihub.com/mwildt/git-works/pkg/actions"
 	"gtihub.com/mwildt/git-works/pkg/auth"
 	"gtihub.com/mwildt/git-works/pkg/git"
 	"gtihub.com/mwildt/git-works/pkg/gitlab"
@@ -32,7 +31,6 @@ type ProjectStatus struct {
 type Service struct {
 	repo            *Repository
 	gitClient       *git.Git
-	actions         *actions.Client
 	tokenProvider   *gitlab.TokenProvider
 	opencodeService *opencode.Service
 	vscodeService   *vscode.Service
@@ -49,7 +47,6 @@ type WorkloadState struct {
 func NewService(
 	repo *Repository,
 	gitClient *git.Git,
-	actions *actions.Client,
 	tokenProvider *gitlab.TokenProvider,
 	opencodeService *opencode.Service,
 	vscodeService *vscode.Service,
@@ -57,7 +54,6 @@ func NewService(
 	return &Service{
 		repo:            repo,
 		gitClient:       gitClient,
-		actions:         actions,
 		tokenProvider:   tokenProvider,
 		opencodeService: opencodeService,
 		vscodeService:   vscodeService,

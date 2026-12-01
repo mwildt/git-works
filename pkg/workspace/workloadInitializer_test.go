@@ -22,7 +22,7 @@ func TestWorkloadInitializerCreatesOpencodeAndVscode(t *testing.T) {
 	}
 	dispatcher.RegisterFunc(NewWorkloadInitializer(repo).Handle)
 
-	service := NewService(repo, nil, nil, nil, nil, nil)
+	service := NewService(repo, nil, nil, nil, nil)
 
 	ctx := auth.WithSession(context.Background(), auth.Session{
 		Id:             "my-session",

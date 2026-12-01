@@ -30,7 +30,7 @@ func TestServiceRepo(t *testing.T) {
 		t.Fatalf("Error creating repository: %s", err)
 	}
 
-	service := NewService(repo, nil, nil, nil, nil, nil)
+	service := NewService(repo, nil, nil, nil, nil)
 
 	ctx := auth.WithSession(context.Background(), auth.Session{
 		Id:             "my-session",

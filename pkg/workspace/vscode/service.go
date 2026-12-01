@@ -2,16 +2,14 @@ package vscode
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"strconv"
 	"time"
 	"uuid"
 
-	"gtihub.com/mwildt/git-works/pkg/actions"
 	"gtihub.com/mwildt/git-works/pkg/config"
+	"gtihub.com/mwildt/git-works/pkg/engine"
 )
 
 type PortManager interface {
@@ -21,7 +19,7 @@ type PortManager interface {
 
 type Service struct {
 	portManager PortManager
-	actions     *actions.Client
+	engine      engine.Engine
 	store       *Store
 }
 
@@ -49,10 +47,10 @@ type VscodeCommand struct {
 	WorkloadId uuid.UUID
 }
 
-func NewService(store *Store, portManager PortManager, actions *actions.Client) *Service {
+func NewService(store *Store, portManager PortManager, eng engine.Engine) *Service {
 	return &Service{
 		portManager: portManager,
-		actions:     actions,
+		engine:      eng,
 		store:       store,
 	}
 }
@@ -89,16 +87,16 @@ func (service *Service) StartWorkload(ctx context.Context, command StartVscodeCo
 		"config_gitlab_token": config.GetEnv("GITLAB_TOKEN", ""),
 	}
 
-	res, err := service.actions.Send(context.Background(), "VSCODE_START", parameter)
-
+	err = service.engine.Start(context.Background(), engine.Workload{
+		Id:          command.WorkloadId,
+		WorkspaceId: command.WorkspaceId,
+		Type:        "vscode",
+		Params:      parameter,
+	})
 	if err != nil {
 		slog.Default().Error("Failed to start vscode workload", "command", command, "error", err)
 		service.portManager.ReleaseAll(command.WorkloadId)
 		return err
-	} else if res.StatusCode >= 300 {
-		slog.Default().Error("Failed to start vscode workload", "command", command, "status_code", res.StatusCode)
-		service.portManager.ReleaseAll(command.WorkloadId)
-		return errors.New(res.Status)
 	}
 
 	service.store.Put(&vsConfig)
@@ -123,13 +121,17 @@ func (service *Service) GetWorkloadState(ctx context.Context, command VscodeComm
 		"vs_host":     vsWorkloadConfig.Host,
 		"vs_port":     strconv.Itoa(vsWorkloadConfig.Port),
 	}
-	res, err := service.actions.Send(context.Background(), "VSCODE_HEALTH", params)
+	up, err := service.engine.Health(context.Background(), engine.Workload{
+		Id:          command.WorkloadId,
+		WorkspaceId: vsWorkloadConfig.Command.WorkspaceId,
+		Type:        "vscode",
+		Params:      params,
+	})
 	if err != nil {
 		slog.Default().Warn("unable to run VSCODE_HEALTH", "error", err.Error())
 		return WorkloadState{Id: command.WorkloadId, State: "down", Port: 0, LastActivity: vsWorkloadConfig.LastActivity}, nil
-	} else if res.StatusCode != 200 {
-		body, _ := io.ReadAll(res.Body)
-		slog.Default().Warn("status != 200 when running VSCODE_HEALTH", "status", res.StatusCode, "body", string(body))
+	} else if !up {
+		slog.Default().Warn("status != 200 when running VSCODE_HEALTH")
 		return WorkloadState{Id: command.WorkloadId, State: "failure", Port: 0, LastActivity: vsWorkloadConfig.LastActivity}, nil
 	}
 	return WorkloadState{Id: command.WorkloadId, State: "up", Port: vsWorkloadConfig.Port, LastActivity: vsWorkloadConfig.LastActivity}, nil
@@ -152,13 +154,14 @@ func (service *Service) StopWorkload(ctx context.Context, command VscodeCommand)
 		parameter["name"] = vsWorkloadConfig.Name
 		parameter["port"] = strconv.Itoa(vsWorkloadConfig.Port)
 	}
-	res, err := service.actions.Send(context.Background(), "VSCODE_STOP", parameter)
+	err := service.engine.Stop(context.Background(), engine.Workload{
+		Id:     command.WorkloadId,
+		Type:   "vscode",
+		Params: parameter,
+	})
 	if err != nil {
 		slog.Default().Error("Failed to stop vscode workload", "command", command, "error", err)
 		return err
-	} else if res.StatusCode >= 300 {
-		slog.Default().Error("Failed to stop vscode workload", "command", command, "status_code", res.StatusCode)
-		return errors.New(res.Status)
 	}
 	service.portManager.ReleaseAll(command.WorkloadId)
 	return nil
