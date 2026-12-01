@@ -8,11 +8,15 @@ import (
 )
 
 // NewFromEnv waehlt die Engine ueber WORKLOAD_ENGINE (Default "gitlab").
+// "podman" (Alias "socket") startet die Workloads als lokale Container
+// ueber den Podman-Socket (PODMAN_SOCKET).
 func NewFromEnv(actionsClient *actions.Client) (Engine, error) {
 	name := config.GetEnv("WORKLOAD_ENGINE", "gitlab")
 	switch name {
 	case "gitlab":
 		return NewGitLabEngine(actionsClient), nil
+	case "podman", "socket":
+		return NewPodmanEngine(), nil
 	default:
 		return nil, fmt.Errorf("unsupported WORKLOAD_ENGINE %q", name)
 	}

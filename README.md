@@ -71,10 +71,21 @@ Ist nur aktiv, wenn `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` und eine Redirect-URI
 |---|---|---|
 | `WORKLOAD_HOST` | `127.0.0.1` | Host, unter dem die Workloads (Opencode/VSCode) erreichbar sind |
 | `WORKSPACE_START_PORT` | `9000` | Startport für die Portvergabe der Workloads |
-| `WORKLOAD_ENGINE` | `gitlab` | Engine zum Starten/Stoppen der Workloads; aktuell nur `gitlab` (GitLab-CI-Pipelines), Docker/Kubernetes als weitere Backends vorgesehen |
+| `WORKLOAD_ENGINE` | `gitlab` | Engine zum Starten/Stoppen der Workloads: `gitlab` (GitLab-CI-Pipelines) oder `podman`/`socket` (lokale Container via Podman-Socket, siehe unten) |
 | `OPENCODE_TEMPLATE_FILE` | `opencode.json` | Template-Datei für die Opencode-Konfiguration pro Workload |
 | `OPENCODE_FLAVOURS` | `node,go,python,java` | Erlaubte Opencode-Flavours; pro Workspace wählbar, wird als `oc_flavour` an den Workload-Start übergeben |
 | `VSCODE_TEMPLATE_FILE` | `vscode.json` | Template-Datei für die VSCode-Konfiguration pro Workload |
+
+### Socket-Engine (`WORKLOAD_ENGINE=podman` bzw. `socket`)
+
+Bei `WORKLOAD_ENGINE=podman` (Alias `socket`) werden Opencode-/VSCode-Workloads als lokale Container über die libpod-REST-API eines Podman-Unix-Sockets gestartet (Container-Name `gw-<typ>-<workloadId>`, Labels `workload.id`/`workload.type` für den serverseitigen Abgleich). Das Workspace-Verzeichnis (`DATA_DIR/<workspaceId>/workspace`) wird in den Container gemountet (`/workspace` bzw. `/home/coder/project`).
+
+| Variable | Default | Beschreibung |
+|---|---|---|
+| `PODMAN_SOCKET` | `$XDG_RUNTIME_DIR/podman/podman.sock` (rootless) bzw. `/run/podman/podman.sock` | Pfad zum Podman-Socket; `unix://`-Präfix wird entfernt |
+| `PODMAN_API_VERSION` | `v4.0.0` | libpod-API-Version für die REST-Pfade |
+| `OPENCODE_IMAGE` | `ghcr.io/mwildt/git-works-opencode:latest` | Image für Opencode-Workloads (gebaut aus `podman/opencode/Containerfile`) |
+| `VSCODE_IMAGE` | `ghcr.io/mwildt/git-works-vscode:latest` | Image für VSCode-Workloads (gebaut aus `podman/vscode/Containerfile`) |
 
 ### Mock-Server (`cmd/mock`)
 
