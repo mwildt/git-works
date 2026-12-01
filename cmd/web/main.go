@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"log"
@@ -9,7 +10,9 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 	"uuid"
@@ -33,6 +36,49 @@ type configuration struct {
 	TLSCert string
 	TLSKey  string
 	UseTLS  bool
+}
+
+func assetVersion() string {
+	if v := strings.TrimSpace(os.Getenv("APP_VERSION")); v != "" {
+		return v
+	}
+	if out, err := exec.Command("git", "rev-parse", "--short", "HEAD").Output(); err == nil {
+		if v := strings.TrimSpace(string(out)); v != "" {
+			return v
+		}
+	}
+	return strconv.FormatInt(time.Now().UnixNano(), 36)
+}
+
+func registerWebUIRoutes(mux *http.ServeMux, version string) {
+	cacheControl := func(v string) string {
+		if v == version {
+			return "public, max-age=31536000, immutable"
+		}
+		return "no-cache"
+	}
+
+	unversionedFS := http.StripPrefix("/static/", http.FileServer(http.Dir("./static/git-works")))
+	mux.Handle("GET /static/{v}/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", cacheControl(r.PathValue("v")))
+		http.StripPrefix("/static/"+r.PathValue("v")+"/", http.FileServer(http.Dir("./static/git-works"))).ServeHTTP(w, r)
+	}))
+
+	mux.Handle("GET /static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		unversionedFS.ServeHTTP(w, r)
+	}))
+
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		index, err := os.ReadFile(path.Join("./static/git-works", "index.html"))
+		if err != nil {
+			http.Error(w, "index.html not found", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write(bytes.Replace(index, []byte(`src="/static/index.js"`), []byte(`src="/static/`+version+`/index.js"`), 1))
+	})
 }
 
 func main() {
@@ -281,11 +327,9 @@ func main() {
 		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
 	})
 
-	rootHandler.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.Dir("./static/git-works"))))
-
-	rootHandler.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFile(w, r, path.Join("./static/git-works", "index.html"))
-	})
+	version := assetVersion()
+	slog.Default().Info("serving web UI", "assetVersion", version)
+	registerWebUIRoutes(rootHandler, version)
 
 	go func() {
 		time.Sleep(1 * time.Second)
