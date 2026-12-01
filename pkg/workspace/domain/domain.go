@@ -20,6 +20,7 @@ type (
 		Id        uuid.UUID
 		Name      string
 		Owner     string
+		Flavour   string
 		Projects  []Project
 		Workloads []Workload
 		Created   time.Time
@@ -48,6 +49,7 @@ type (
 		AuthPassword string
 		Host         string
 		Port         int
+		Flavour      string `json:"flavour,omitempty"`
 	}
 
 	VscodeWorkloadConfiguration struct {
@@ -70,7 +72,7 @@ func (c VscodeWorkloadConfiguration) TargetUrl() (*url.URL, error) {
 	return url.Parse(fmt.Sprintf("http://%s:%d", c.Host, c.Port))
 }
 
-func NewWorkspace(owner string, name string) *Workspace {
+func NewWorkspace(owner string, name string, flavour string) *Workspace {
 	id := uuid.New()
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -80,6 +82,7 @@ func NewWorkspace(owner string, name string) *Workspace {
 		Id:        id,
 		Owner:     owner,
 		Name:      name,
+		Flavour:   flavour,
 		Created:   time.Now(),
 		Projects:  []Project{},
 		Workloads: []Workload{},
@@ -88,6 +91,7 @@ func NewWorkspace(owner string, name string) *Workspace {
 				Id:      id,
 				Name:    name,
 				Owner:   owner,
+				Flavour: flavour,
 				Created: time.Now(),
 			},
 		},
@@ -224,6 +228,7 @@ func (workspace *Workspace) apply(event DomainEvent) {
 		workspace.Id = e.Id
 		workspace.Owner = e.Owner
 		workspace.Name = e.Name
+		workspace.Flavour = e.Flavour
 		workspace.Created = e.Created
 
 	case *ProjectCreated:
@@ -342,6 +347,7 @@ func (workspace *Workspace) CreateOpencodeWorkload() error {
 			Key:          "workspaces_opencode_" + id.String()[0:10],
 			AuthUsername: "opencode",
 			AuthPassword: "password",
+			Flavour:      workspace.Flavour,
 		},
 	}
 	workspace.apply(event)

@@ -15,6 +15,7 @@ import (
 	"gtihub.com/mwildt/git-works/pkg/auth"
 	"gtihub.com/mwildt/git-works/pkg/engine"
 	"gtihub.com/mwildt/git-works/pkg/misc"
+	"gtihub.com/mwildt/git-works/pkg/workspace/opencode"
 )
 
 type Controller struct {
@@ -25,7 +26,8 @@ type Controller struct {
 }
 
 type CreateRequest struct {
-	Name string `json:"name"`
+	Name    string `json:"name"`
+	Flavour string `json:"flavour"`
 }
 
 type CommitRequest struct {
@@ -102,12 +104,22 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 
 	api.HandleFunc("GET /api/workspace", ctrl.sessionManager.Authenticated(http.HandlerFunc(ctrl.getWorksspace)))
 
+	api.HandleFunc("GET /api/opencode/flavours", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sendJson(w, http.StatusOK, map[string][]string{"flavours": opencode.AllowedFlavours()})
+	})))
+
 	api.HandleFunc("POST /api/workspace", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var request CreateRequest
 		if err := json.NewDecoder(r.Body).Decode(&request); err != nil && !errors.Is(err, io.EOF) {
 			http.Error(w, "invalid JSON", http.StatusBadRequest)
 			return
 		}
+		flavour, err := opencode.NormalizeFlavour(request.Flavour)
+		if err != nil {
+			sendErrorMessage(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		request.Flavour = flavour
 		workspace, err := service.Create(r.Context(), request)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -647,11 +659,12 @@ func sendJson(w http.ResponseWriter, statusCode int, payload any) {
 }
 
 type WorkloadResponse struct {
-	Id   uuid.UUID `json:"id"`
-	Name string    `json:"name"`
-	Type string    `json:"type"`
-	Host string    `json:"host,omitempty"`
-	Port int       `json:"port,omitempty"`
+	Id      uuid.UUID `json:"id"`
+	Name    string    `json:"name"`
+	Type    string    `json:"type"`
+	Host    string    `json:"host,omitempty"`
+	Port    int       `json:"port,omitempty"`
+	Flavour string    `json:"flavour,omitempty"`
 }
 
 type VscodeWorkloadResponse struct {
@@ -698,11 +711,15 @@ func ToWorkspaceResponse(workspace *Workspace) WorkspaceResponse {
 		})
 	}
 	for _, workload := range workspace.Workloads {
-		response.Workloads = append(response.Workloads, WorkloadResponse{
+		workloadResponse := WorkloadResponse{
 			Id:   workload.Id,
 			Name: workload.Type + "_workload_" + workload.Id.String()[0:10],
 			Type: workload.Type,
-		})
+		}
+		if config, ok := workload.Data.(OpencodeWorkloadConfiguration); ok {
+			workloadResponse.Flavour = config.Flavour
+		}
+		response.Workloads = append(response.Workloads, workloadResponse)
 	}
 	return response
 }

@@ -2,6 +2,7 @@ import { LitElement, html, css } from '../lit.js';
 import './atomic/button.js';
 import './atomic/error-message.js';
 import './atomic/input.js';
+import './atomic/selectable.js';
 import './commit-form.js';
 import {router} from './router.js'
 
@@ -9,7 +10,13 @@ import {router} from './router.js'
 customElements.define('gw-create-workspace', class extends LitElement {
     static properties = {
         model: {},
+        flavours: {},
     };
+
+    constructor() {
+        super();
+        this.flavours = [];
+    }
 
     render() {
         if (this.model === undefined) {
@@ -26,6 +33,17 @@ customElements.define('gw-create-workspace', class extends LitElement {
                     <span slot="label">Name (optional)</span>
                 </gw-input>
                 <p>Ohne Angabe wird ein zufälliger Name erzeugt.</p>
+                <h4>OpenCode-Flavour wählen</h4>
+                <div class="selectable-list">
+                    ${this.flavours.map(flavour => html`
+                        <gw-selectable
+                            ?selected=${flavour === this.model.flavour}
+                            @click=${() => this.model = { ...this.model, flavour }}
+                        >
+                            <span slot="primary">${flavour}</span>
+                        </gw-selectable>
+                    `)}
+                </div>
                 <div class="actions">
                     <gw-button icon="plus" @click=${() => this.submit()}>Hinzufügen</gw-button>
                     <gw-button type="secondary" icon="xmark" @click=${() => this.model = undefined}>Abbrechen</gw-button>
@@ -36,6 +54,19 @@ customElements.define('gw-create-workspace', class extends LitElement {
 
     async start() {
         this.model = {};
+        await this.loadFlavours();
+    }
+
+    async loadFlavours() {
+        const response = await fetch('/api/opencode/flavours');
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+        const body = await response.json();
+        this.flavours = body.flavours || [];
+        if (this.flavours.length > 0 && !this.model.flavour) {
+            this.model = { ...this.model, flavour: this.flavours[0] };
+        }
     }
 
     async submit() {

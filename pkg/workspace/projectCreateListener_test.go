@@ -16,7 +16,7 @@ import (
 )
 
 func TestProjectStatusTransitions(t *testing.T) {
-	ws := domain.NewWorkspace("malte", "test")
+	ws := domain.NewWorkspace("malte", "test", "")
 	if err := ws.AddProject("project", "https://example.com/repo.git", "main"); err != nil {
 		t.Fatalf("unable to add project: %s", err)
 	}

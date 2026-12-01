@@ -33,7 +33,8 @@ requests:
           "WORKSPACE_ID": "{{.workspace_id}}",
           "WORKLOAD_ID": "{{.workload_id}}",
           "PORT": "{{.oc_port}}",
-          "OPENCODE_SERVER_PASSWORD": "{{.oc_password}}"
+          "OPENCODE_SERVER_PASSWORD": "{{.oc_password}}",
+          "OPENCODE_FLAVOUR": "{{.oc_flavour}}"
         }
       }
   "opencode.stop":
