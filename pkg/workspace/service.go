@@ -207,8 +207,11 @@ func (s *Service) WorkloadStart(ctx context.Context, workspace *Workspace, workl
 	if err != nil {
 		return err
 	}
-	workspace.WorkloadStartedById(workload.Id)
-	return s.repo.Save(ctx, workspace)
+	return s.repo.DispatchRuntimeEvent(ctx, workspace.Id, &WorkloadStarted{
+		Id:          workload.Id,
+		WorkspaceId: workspace.Id,
+		Type:        workload.Type,
+	})
 }
 
 // ReconcileListedWorkloads gleicht eine vom Engine-Backend gemeldete Liste
@@ -252,8 +255,11 @@ func (s *Service) WorkloadStop(ctx context.Context, workspace *Workspace, worklo
 	if err != nil {
 		return err
 	}
-	workspace.WorkloadStoppedById(workload.Id)
-	return s.repo.Save(ctx, workspace)
+	return s.repo.DispatchRuntimeEvent(ctx, workspace.Id, &WorkloadStopped{
+		Id:          workload.Id,
+		WorkspaceId: workspace.Id,
+		Type:        workload.Type,
+	})
 }
 
 func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {

@@ -4,6 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -65,6 +68,21 @@ func TestRunningWorkloadsCount(t *testing.T) {
 		rec := fx.request("", http.MethodGet, "/api/workload/running", nil)
 		if rec.Code != http.StatusUnauthorized {
 			t.Fatalf("expected 401, got %d", rec.Code)
+		}
+	})
+
+	t.Run("runtime events are not persisted to the event log", func(t *testing.T) {
+		logContent, err := os.ReadFile(filepath.Join(fx.dataDir, "workspace.v2.log"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, eventType := range []string{"workload.started", "workload.stopped"} {
+			if strings.Contains(string(logContent), eventType) {
+				t.Fatalf("runtime event %q must not be persisted, log contains it", eventType)
+			}
+		}
+		if !strings.Contains(string(logContent), "opencode.created") {
+			t.Fatalf("sanity check failed: persistent workload.created event missing from log")
 		}
 	})
 }

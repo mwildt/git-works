@@ -39,8 +39,6 @@ func NewRepository(file string, dispatcher *events.Dispatcher) (*Repository, err
 		SSHWorkloadEventTypeDeleted:      func() events.DomainEvent { return &SSHWorkloadDeleted{} },
 		VscodeWorkloadEventTypeCreated:   func() events.DomainEvent { return &VscodeWorkloadCreated{} },
 		VscodeWorkloadEventTypeDeleted:   func() events.DomainEvent { return &VscodeWorkloadDeleted{} },
-		WorkloadEventTypeStarted:         func() events.DomainEvent { return &WorkloadStarted{} },
-		WorkloadEventTypeStopped:         func() events.DomainEvent { return &WorkloadStopped{} },
 	}
 	for eventType, factory := range eventTypes {
 		if err := store.RegisterEventType(eventType, factory); err != nil {
@@ -102,6 +100,13 @@ func (repo *Repository) Delete(ctx context.Context, workspaceId uuid.UUID) error
 
 func (repo *Repository) Append(ctx context.Context, aggregateId uuid.UUID, event events.DomainEvent) error {
 	return repo.store.Append(ctx, AggregateType, aggregateId, event)
+}
+
+// DispatchRuntimeEvent dispatcht ein reines Laufzeit-Event (z.B.
+// workload.started/workload.stopped) an die registrierten Views, ohne es im
+// Event-Log zu persistieren.
+func (repo *Repository) DispatchRuntimeEvent(ctx context.Context, aggregateId uuid.UUID, event events.DomainEvent) error {
+	return repo.store.Dispatch(ctx, AggregateType, aggregateId, event)
 }
 
 func (repo *Repository) ProjectById(ctx context.Context, workspaceId uuid.UUID, pid uuid.UUID) (_ *Workspace, _ Project, err error) {

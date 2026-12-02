@@ -160,6 +160,19 @@ func (repo *Repository) Append(ctx context.Context, aggregateType string, aggreg
 	})
 }
 
+// Dispatch sends a runtime-only event to the dispatcher without persisting it
+// to the log. Used for events whose state is only relevant during the lifetime
+// of the process (e.g. workload started/stopped).
+func (repo *Repository) Dispatch(ctx context.Context, aggregateType string, aggregateId uuid.UUID, event events.DomainEvent) error {
+	return repo.dispatcher.Dispatch(ctx, envelope{
+		isReplay:      false,
+		aggregateType: aggregateType,
+		aggregateId:   aggregateId,
+		time:          time.Now(),
+		event:         event,
+	})
+}
+
 func (repo *Repository) deserialize(record storage.OffsetRecord) (envelope, error) {
 	var persistentEvent PersistentEvent
 	if err := json.Unmarshal(record.Record, &persistentEvent); err != nil {
