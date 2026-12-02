@@ -22,6 +22,8 @@ const (
 	SSHWorkloadEventTypeDeleted      = "ssh.deleted"
 	VscodeWorkloadEventTypeCreated   = "vscode.created"
 	VscodeWorkloadEventTypeDeleted   = "vscode.deleted"
+	WorkloadEventTypeStarted         = "workload.started"
+	WorkloadEventTypeStopped         = "workload.stopped"
 )
 
 const (
@@ -142,4 +144,24 @@ type VscodeWorkloadDeleted struct {
 
 func (e VscodeWorkloadDeleted) EventType() string {
 	return VscodeWorkloadEventTypeDeleted
+}
+
+type WorkloadStarted struct {
+	Id          uuid.UUID `json:"id"`
+	WorkspaceId uuid.UUID `json:"workspace_id"`
+	Type        string    `json:"type"`
+}
+
+func (e WorkloadStarted) EventType() string {
+	return WorkloadEventTypeStarted
+}
+
+type WorkloadStopped struct {
+	Id          uuid.UUID `json:"id"`
+	WorkspaceId uuid.UUID `json:"workspace_id"`
+	Type        string    `json:"type"`
+}
+
+func (e WorkloadStopped) EventType() string {
+	return WorkloadEventTypeStopped
 }

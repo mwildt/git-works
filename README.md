@@ -125,6 +125,7 @@ Workspace-/Projekt-/Workload-API (authentifiziert):
 | Methode & Pfad | Beschreibung |
 |---|---|
 | `GET /api/workspace` | Workspaces auflisten |
+| `GET /api/workload/running` | Anzahl laufender Workloads des aktuellen Nutzers, aus den nicht-persistenten Runtime-Events (`workload.started`/`workload.stopped`) in der User View abgeleitet – wird in der Kopfzeile angezeigt |
 | `POST /api/workspace` | Workspace anlegen (optional `{"name": "..."}` im Body, ohne Name wird ein zufälliger erzeugt); dabei werden automatisch ein OpenCode- und ein VSCode-Workload erzeugt |
 | `GET /api/workspace/{workspaceId}` | Workspace-Detail |
 | `DELETE /api/workspace/{workspaceId}` | Workspace löschen |

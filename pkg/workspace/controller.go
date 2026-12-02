@@ -94,6 +94,23 @@ func (ctrl *Controller) getWorksspace(w http.ResponseWriter, r *http.Request) {
 	sendJson(w, http.StatusOK, workspaces)
 }
 
+type RunningWorkloadsResponse struct {
+	Count int `json:"count"`
+}
+
+// getRunningWorkloads liest die Anzahl laufender Workloads aus der User View
+// (Runtime-Events workload.started/workload.stopped), ohne den Engine-Status
+// explizit abzufragen.
+func (ctrl *Controller) getRunningWorkloads(w http.ResponseWriter, r *http.Request) {
+	owner, ok := auth.Owner(r.Context())
+	if !ok {
+		slog.Default().Warn("no owner")
+		sendErrorMessage(w, http.StatusBadRequest, "no owner")
+		return
+	}
+	sendJson(w, http.StatusOK, RunningWorkloadsResponse{Count: ctrl.workspaceView.RunningWorkloadCount(owner)})
+}
+
 func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 
 	service := ctrl.service
@@ -103,6 +120,8 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 	api.HandleFunc("POST /api/workload/state", ctrl.workloadState)
 
 	api.HandleFunc("GET /api/workspace", ctrl.sessionManager.Authenticated(http.HandlerFunc(ctrl.getWorksspace)))
+
+	api.HandleFunc("GET /api/workload/running", ctrl.sessionManager.Authenticated(http.HandlerFunc(ctrl.getRunningWorkloads)))
 
 	api.HandleFunc("GET /api/opencode/flavours", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sendJson(w, http.StatusOK, map[string][]string{"flavours": opencode.AllowedFlavours()})

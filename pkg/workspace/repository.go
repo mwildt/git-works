@@ -102,6 +102,13 @@ func (repo *Repository) Append(ctx context.Context, aggregateId uuid.UUID, event
 	return repo.store.Append(ctx, AggregateType, aggregateId, event)
 }
 
+// DispatchRuntimeEvent dispatcht ein reines Laufzeit-Event (z.B.
+// workload.started/workload.stopped) an die registrierten Views, ohne es im
+// Event-Log zu persistieren.
+func (repo *Repository) DispatchRuntimeEvent(ctx context.Context, aggregateId uuid.UUID, event events.DomainEvent) error {
+	return repo.store.Dispatch(ctx, AggregateType, aggregateId, event)
+}
+
 func (repo *Repository) ProjectById(ctx context.Context, workspaceId uuid.UUID, pid uuid.UUID) (_ *Workspace, _ Project, err error) {
 	if workspace, err := repo.LoadById(ctx, workspaceId); err != nil {
 		return nil, Project{}, err

@@ -24,6 +24,8 @@ type (
 	SSHWorkloadDeleted      = domain.SSHWorkloadDeleted
 	VscodeWorkloadCreated   = domain.VscodeWorkloadCreated
 	VscodeWorkloadDeleted   = domain.VscodeWorkloadDeleted
+	WorkloadStarted         = domain.WorkloadStarted
+	WorkloadStopped         = domain.WorkloadStopped
 )
 
 const (
@@ -42,4 +44,6 @@ const (
 	SSHWorkloadEventTypeDeleted      = domain.SSHWorkloadEventTypeDeleted
 	VscodeWorkloadEventTypeCreated   = domain.VscodeWorkloadEventTypeCreated
 	VscodeWorkloadEventTypeDeleted   = domain.VscodeWorkloadEventTypeDeleted
+	WorkloadEventTypeStarted         = domain.WorkloadEventTypeStarted
+	WorkloadEventTypeStopped         = domain.WorkloadEventTypeStopped
 )

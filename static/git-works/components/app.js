@@ -189,6 +189,7 @@ customElements.define('gw-app', class extends LitElement {
                 
                 <gw-page slot>
                     <div slot="header">
+                        <gw-running-workloads></gw-running-workloads>
                         <action @click=${(e) => {
                             e.preventDefault();
                             router.go('/user/workspace');
