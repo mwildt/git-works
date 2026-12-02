@@ -98,6 +98,9 @@ type RunningWorkloadsResponse struct {
 	Count int `json:"count"`
 }
 
+// getRunningWorkloads liest die Anzahl laufender Workloads aus der User View
+// (Runtime-Events workload.started/workload.stopped), ohne den Engine-Status
+// explizit abzufragen.
 func (ctrl *Controller) getRunningWorkloads(w http.ResponseWriter, r *http.Request) {
 	owner, ok := auth.Owner(r.Context())
 	if !ok {
@@ -105,25 +108,7 @@ func (ctrl *Controller) getRunningWorkloads(w http.ResponseWriter, r *http.Reque
 		sendErrorMessage(w, http.StatusBadRequest, "no owner")
 		return
 	}
-	count := 0
-	for _, userWorkspace := range ctrl.workspaceView.ByOwner(owner) {
-		workspace, err := ctrl.repo.LoadById(r.Context(), userWorkspace.Id)
-		if err != nil {
-			slog.Default().Warn("unable to load workspace", "workspaceId", userWorkspace.Id, "error", err)
-			continue
-		}
-		for _, workload := range workspace.Workloads {
-			status, err := ctrl.service.WorkloadStatus(r.Context(), workload)
-			if err != nil {
-				slog.Default().Warn("unable to determine workload status", "workloadId", workload.Id, "error", err)
-				continue
-			}
-			if status.State == "up" {
-				count++
-			}
-		}
-	}
-	sendJson(w, http.StatusOK, RunningWorkloadsResponse{Count: count})
+	sendJson(w, http.StatusOK, RunningWorkloadsResponse{Count: ctrl.workspaceView.RunningWorkloadCount(owner)})
 }
 
 func (ctrl *Controller) SetUp(api *http.ServeMux) error {

@@ -158,6 +158,31 @@ func (workspace *Workspace) ProjectInitFailedById(value uuid.UUID, reason string
 	return true
 }
 
+// WorkloadStartedById wirft ein Runtime-Event, sobald ein Workload erfolgreich
+// gestartet wurde. Der Status wird nicht am Aggregat gehalten, sondern von den
+// Views (z.B. UserWorkspacesView) aus dem Event berechnet.
+func (workspace *Workspace) WorkloadStartedById(value uuid.UUID) bool {
+	workload, ok := workspace.WorkloadById(value)
+	if !ok {
+		return false
+	}
+	event := &WorkloadStarted{Id: value, WorkspaceId: workspace.Id, Type: workload.Type}
+	workspace.events = append(workspace.events, event)
+	return true
+}
+
+// WorkloadStoppedById wirft ein Runtime-Event, sobald ein Workload erfolgreich
+// gestoppt wurde.
+func (workspace *Workspace) WorkloadStoppedById(value uuid.UUID) bool {
+	workload, ok := workspace.WorkloadById(value)
+	if !ok {
+		return false
+	}
+	event := &WorkloadStopped{Id: value, WorkspaceId: workspace.Id, Type: workload.Type}
+	workspace.events = append(workspace.events, event)
+	return true
+}
+
 func (workspace *Workspace) deleteWorkloadById(value uuid.UUID) bool {
 	// Find the workload to determine its type
 	for _, workload := range workspace.Workloads {

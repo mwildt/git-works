@@ -2,39 +2,62 @@ package workspace
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 )
 
+func runningWorkloadsCount(t *testing.T, fx *foreignAccessFixture, sessionId string) int {
+	t.Helper()
+	rec := fx.request(sessionId, http.MethodGet, "/api/workload/running", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("unexpected status %d: %s", rec.Code, rec.Body.String())
+	}
+	var body RunningWorkloadsResponse
+	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	return body.Count
+}
+
 func TestRunningWorkloadsCount(t *testing.T) {
 	fx := newForeignAccessFixture(t)
 
-	t.Run("counts running workloads of the current user", func(t *testing.T) {
-		rec := fx.request(fx.alice.Id, http.MethodGet, "/api/workload/running", nil)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("unexpected status %d: %s", rec.Code, rec.Body.String())
+	ws := fx.workspaceId.String()
+	oc := fx.opencodeId.String()
+	vs := fx.vscodeId.String()
+
+	t.Run("initially no workload is running", func(t *testing.T) {
+		if count := runningWorkloadsCount(t, fx, fx.alice.Id); count != 0 {
+			t.Fatalf("expected 0 running workloads, got %d", count)
 		}
-		var body RunningWorkloadsResponse
-		if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
-			t.Fatal(err)
+	})
+
+	t.Run("successful start is tracked via runtime event", func(t *testing.T) {
+		for _, workloadId := range []string{oc, vs} {
+			rec := fx.request(fx.alice.Id, http.MethodPost, fmt.Sprintf("/api/workspace/%s/workload/%s/run", ws, workloadId), nil)
+			if rec.Code != http.StatusAccepted {
+				t.Fatalf("run workload %s: got %d: %s", workloadId, rec.Code, rec.Body.String())
+			}
 		}
-		// fixture: alice's opencode and vscode workloads are both "up"
-		if body.Count != 2 {
-			t.Fatalf("expected 2 running workloads for alice, got %d", body.Count)
+		if count := runningWorkloadsCount(t, fx, fx.alice.Id); count != 2 {
+			t.Fatalf("expected 2 running workloads for alice, got %d", count)
+		}
+	})
+
+	t.Run("successful stop is tracked via runtime event", func(t *testing.T) {
+		rec := fx.request(fx.alice.Id, http.MethodPost, fmt.Sprintf("/api/workspace/%s/workload/%s/stop", ws, vs), nil)
+		if rec.Code != http.StatusAccepted {
+			t.Fatalf("stop workload: got %d: %s", rec.Code, rec.Body.String())
+		}
+		if count := runningWorkloadsCount(t, fx, fx.alice.Id); count != 1 {
+			t.Fatalf("expected 1 running workload for alice after stop, got %d", count)
 		}
 	})
 
 	t.Run("other user sees zero running workloads", func(t *testing.T) {
-		rec := fx.request(fx.mallory.Id, http.MethodGet, "/api/workload/running", nil)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("unexpected status %d: %s", rec.Code, rec.Body.String())
-		}
-		var body RunningWorkloadsResponse
-		if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
-			t.Fatal(err)
-		}
-		if body.Count != 0 {
-			t.Fatalf("expected 0 running workloads for mallory, got %d", body.Count)
+		if count := runningWorkloadsCount(t, fx, fx.mallory.Id); count != 0 {
+			t.Fatalf("expected 0 running workloads for mallory, got %d", count)
 		}
 	})
 

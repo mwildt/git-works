@@ -39,6 +39,8 @@ func NewRepository(file string, dispatcher *events.Dispatcher) (*Repository, err
 		SSHWorkloadEventTypeDeleted:      func() events.DomainEvent { return &SSHWorkloadDeleted{} },
 		VscodeWorkloadEventTypeCreated:   func() events.DomainEvent { return &VscodeWorkloadCreated{} },
 		VscodeWorkloadEventTypeDeleted:   func() events.DomainEvent { return &VscodeWorkloadDeleted{} },
+		WorkloadEventTypeStarted:         func() events.DomainEvent { return &WorkloadStarted{} },
+		WorkloadEventTypeStopped:         func() events.DomainEvent { return &WorkloadStopped{} },
 	}
 	for eventType, factory := range eventTypes {
 		if err := store.RegisterEventType(eventType, factory); err != nil {

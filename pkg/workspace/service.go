@@ -185,23 +185,30 @@ func (s *Service) ProjectInit(ctx context.Context, workspace *Workspace, project
 }
 
 func (s *Service) WorkloadStart(ctx context.Context, workspace *Workspace, workload Workload) error {
+	var err error
 	switch config := workload.Data.(type) {
 	case OpencodeWorkloadConfiguration:
-		return s.opencodeService.StartWorkload(ctx, opencode.StartOpencodeCommand{
+		err = s.opencodeService.StartWorkload(ctx, opencode.StartOpencodeCommand{
 			WorkloadId:  workload.Id,
 			WorkspaceId: workload.WorkspaceId,
 			Basedir:     workspace.BaseDir(),
 			Flavour:     config.Flavour,
 		})
 	case VscodeWorkloadConfiguration:
-		return s.vscodeService.StartWorkload(ctx, vscode.StartVscodeCommand{
+		err = s.vscodeService.StartWorkload(ctx, vscode.StartVscodeCommand{
 			WorkloadId:  workload.Id,
 			WorkspaceId: workload.WorkspaceId,
 			Basedir:     workspace.BaseDir(),
 			Password:    config.Password,
 		})
+	default:
+		return errors.New("workload cnnot be started")
 	}
-	return errors.New("workload cnnot be started")
+	if err != nil {
+		return err
+	}
+	workspace.WorkloadStartedById(workload.Id)
+	return s.repo.Save(ctx, workspace)
 }
 
 // ReconcileListedWorkloads gleicht eine vom Engine-Backend gemeldete Liste
@@ -229,17 +236,24 @@ func (s *Service) KillUnknownWorkload(ctx context.Context, workloadType string, 
 }
 
 func (s *Service) WorkloadStop(ctx context.Context, workspace *Workspace, workload Workload) error {
+	var err error
 	switch workload.Data.(type) {
 	case OpencodeWorkloadConfiguration:
-		return s.opencodeService.StopWorkload(ctx, opencode.OpencodeCommand{
+		err = s.opencodeService.StopWorkload(ctx, opencode.OpencodeCommand{
 			WorkloadId: workload.Id,
 		})
 	case VscodeWorkloadConfiguration:
-		return s.vscodeService.StopWorkload(ctx, vscode.VscodeCommand{
+		err = s.vscodeService.StopWorkload(ctx, vscode.VscodeCommand{
 			WorkloadId: workload.Id,
 		})
+	default:
+		return errors.New("workload cnnot be stopped")
 	}
-	return errors.New("workload cnnot be started")
+	if err != nil {
+		return err
+	}
+	workspace.WorkloadStoppedById(workload.Id)
+	return s.repo.Save(ctx, workspace)
 }
 
 func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
