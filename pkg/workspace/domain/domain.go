@@ -20,7 +20,6 @@ type (
 		Id        uuid.UUID
 		Name      string
 		Owner     string
-		Flavour   string
 		Projects  []Project
 		Workloads []Workload
 		Created   time.Time
@@ -73,7 +72,7 @@ func (c VscodeWorkloadConfiguration) TargetUrl() (*url.URL, error) {
 	return url.Parse(fmt.Sprintf("http://%s:%d", c.Host, c.Port))
 }
 
-func NewWorkspace(owner string, name string, flavour string) *Workspace {
+func NewWorkspace(owner string, name string) *Workspace {
 	id := uuid.New()
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -83,7 +82,6 @@ func NewWorkspace(owner string, name string, flavour string) *Workspace {
 		Id:        id,
 		Owner:     owner,
 		Name:      name,
-		Flavour:   flavour,
 		Created:   time.Now(),
 		Projects:  []Project{},
 		Workloads: []Workload{},
@@ -92,7 +90,6 @@ func NewWorkspace(owner string, name string, flavour string) *Workspace {
 				Id:      id,
 				Name:    name,
 				Owner:   owner,
-				Flavour: flavour,
 				Created: time.Now(),
 			},
 		},
@@ -237,7 +234,6 @@ func (workspace *Workspace) apply(event DomainEvent) {
 		workspace.Id = e.Id
 		workspace.Owner = e.Owner
 		workspace.Name = e.Name
-		workspace.Flavour = e.Flavour
 		workspace.Created = e.Created
 
 	case *ProjectCreated:
@@ -291,6 +287,16 @@ func (workspace *Workspace) apply(event DomainEvent) {
 			}
 		}
 		workspace.Workloads = workloads
+
+	case *OpencodeWorkloadFlavourChanged:
+		for i := range workspace.Workloads {
+			if workspace.Workloads[i].Id == e.Id {
+				if config, ok := workspace.Workloads[i].Data.(OpencodeWorkloadConfiguration); ok {
+					config.Flavour = e.Flavour
+					workspace.Workloads[i].Data = config
+				}
+			}
+		}
 
 	case *SSHWorkloadCreated:
 		workspace.Workloads = append(workspace.Workloads, Workload{
@@ -357,12 +363,23 @@ func (workspace *Workspace) CreateOpencodeWorkload() error {
 			Key:          "workspaces_opencode_" + id.String()[0:10],
 			AuthUsername: "opencode",
 			AuthPassword: "password",
-			Flavour:      workspace.Flavour,
 		},
 	}
 	workspace.apply(event)
 	workspace.events = append(workspace.events, event)
 	return nil
+}
+
+func (workspace *Workspace) SetOpencodeWorkloadFlavour(id uuid.UUID, flavour string) bool {
+	for _, workload := range workspace.Workloads {
+		if workload.Id == id && workload.Type == "OpenCode" {
+			event := &OpencodeWorkloadFlavourChanged{Id: id, Flavour: flavour}
+			workspace.apply(event)
+			workspace.events = append(workspace.events, event)
+			return true
+		}
+	}
+	return false
 }
 
 func (workspace *Workspace) CreateSshWorkload() error {

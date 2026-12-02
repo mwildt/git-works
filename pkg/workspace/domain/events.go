@@ -16,8 +16,9 @@ const (
 	ProjectEventTypeDeleted          = "project.deleted"
 	ProjectEventTypeInitialized      = "project.initialized"
 	ProjectEventTypeInitFailed       = "project.init_failed"
-	OpencodeWorkloadEventTypeCreated = "opencode.created"
-	OpencodeWorkloadEventTypeDeleted = "opencode.deleted"
+	OpencodeWorkloadEventTypeCreated        = "opencode.created"
+	OpencodeWorkloadEventTypeDeleted        = "opencode.deleted"
+	OpencodeWorkloadEventTypeFlavourChanged = "opencode.flavour_changed"
 	SSHWorkloadEventTypeCreated      = "ssh.created"
 	SSHWorkloadEventTypeDeleted      = "ssh.deleted"
 	VscodeWorkloadEventTypeCreated   = "vscode.created"
@@ -107,6 +108,15 @@ type OpencodeWorkloadDeleted struct {
 
 func (e OpencodeWorkloadDeleted) EventType() string {
 	return OpencodeWorkloadEventTypeDeleted
+}
+
+type OpencodeWorkloadFlavourChanged struct {
+	Id      uuid.UUID `json:"id"`
+	Flavour string    `json:"flavour,omitempty"`
+}
+
+func (e OpencodeWorkloadFlavourChanged) EventType() string {
+	return OpencodeWorkloadEventTypeFlavourChanged
 }
 
 type SSHWorkloadCreated struct {

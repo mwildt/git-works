@@ -4,6 +4,7 @@ import './atomic/badge.js';
 import './atomic/button.js';
 import './atomic/icon.js';
 import './atomic/error-message.js';
+import './atomic/selectable.js';
 import './commit-form.js';
 
 customElements.define('gw-workspace-project', class extends LitElement {
@@ -352,6 +353,12 @@ customElements.define('gw-workspace-workload', class extends LitElement {
             flex-wrap: wrap;
             align-items: center;
         }
+        .flavour-select {
+            margin: 8px 0;
+        }
+        .flavour-select h5 {
+            margin: 0 0 4px 0;
+        }
     `;
 
     static properties = {
@@ -359,7 +366,9 @@ customElements.define('gw-workspace-workload', class extends LitElement {
         workload: {},
         workspaceId: {},
         now: {},
-        waiting: { type: Boolean }
+        waiting: { type: Boolean },
+        flavours: {},
+        selectedFlavour: {}
     };
 
     constructor() {
@@ -368,14 +377,30 @@ customElements.define('gw-workspace-workload', class extends LitElement {
         this.now = Date.now();
         this.statusLoadedAt = 0;
         this.waiting = false;
+        this.flavours = [];
+        this.selectedFlavour = undefined;
     }
 
     async connectedCallback() {
         super.connectedCallback()
         this.loadStatus();
+        if (this.workload && this.workload.type === "OpenCode") {
+            await this.loadFlavours();
+        }
         this._timer = setInterval(() => {
             this.now = Date.now();
         }, 1000);
+    }
+
+    async loadFlavours() {
+        const response = await fetch('/api/opencode/flavours');
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+        const body = await response.json();
+        this.flavours = body.flavours || [];
+        this.selectedFlavour = this.workload.flavour
+            || (this.flavours.length > 0 ? this.flavours[0] : undefined);
     }
 
     disconnectedCallback() {
@@ -446,9 +471,33 @@ customElements.define('gw-workspace-workload', class extends LitElement {
         return `${sec}s`;
     }
 
+    renderFlavour() {
+        if (!this.workload || this.workload.type !== "OpenCode") {
+            return undefined;
+        }
+        const statusKey = this.status ? this.status.state : undefined;
+        if (statusKey === "up") {
+            return undefined;
+        }
+        return html`
+            <div class="flavour-select">
+                <h5>OpenCode-Flavour wählen</h5>
+                ${this.flavours.map(flavour => html`
+                    <gw-selectable
+                        ?selected=${flavour === this.selectedFlavour}
+                        @click=${() => this.selectedFlavour = flavour}
+                    >
+                        <span slot="primary">${flavour}</span>
+                    </gw-selectable>
+                `)}
+            </div>
+        `;
+    }
+
     render() {
         return html`
             <h4>${this.workload.type}</h4>
+            ${this.renderFlavour()}
             <gw-row-footer>
                 <div class="badges">
                     ${this.status && this.status.state == "up"
@@ -456,6 +505,9 @@ customElements.define('gw-workspace-workload', class extends LitElement {
                             : this.status.state == "down"
                                     ? html`<gw-badge warn>Down</gw-badge>`
                                     : html`<gw-badge error>Unknown</gw-badge>`}
+                    ${this.workload.flavour && this.status && this.status.state == "up"
+                            ? html`<gw-badge>${this.workload.flavour}</gw-badge>`
+                            : undefined}
                     ${this.waiting ? html`<gw-badge warn>Startet…</gw-badge>` : undefined}
                     ${this.renderIdleBadge()}
                 </div>
@@ -509,7 +561,9 @@ customElements.define('gw-workspace-workload', class extends LitElement {
 
     async run() {
         const response = await fetch(`/api/workspace/${this.workspaceId}/workload/${this.workload.id}/run`, {
-            method: "POST"
+            method: "POST",
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ flavour: this.selectedFlavour })
         });
         if (!response.ok) {
             alert('Run fehlgeschlagen')

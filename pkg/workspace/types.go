@@ -18,8 +18,9 @@ type (
 	ProjectDeleted          = domain.ProjectDeleted
 	ProjectInitialized      = domain.ProjectInitialized
 	ProjectInitFailed       = domain.ProjectInitFailed
-	OpencodeWorkloadCreated = domain.OpencodeWorkloadCreated
-	OpencodeWorkloadDeleted = domain.OpencodeWorkloadDeleted
+	OpencodeWorkloadCreated         = domain.OpencodeWorkloadCreated
+	OpencodeWorkloadDeleted         = domain.OpencodeWorkloadDeleted
+	OpencodeWorkloadFlavourChanged  = domain.OpencodeWorkloadFlavourChanged
 	SSHWorkloadCreated      = domain.SSHWorkloadCreated
 	SSHWorkloadDeleted      = domain.SSHWorkloadDeleted
 	VscodeWorkloadCreated   = domain.VscodeWorkloadCreated
@@ -38,8 +39,9 @@ const (
 	ProjectStatusInitializing        = domain.ProjectStatusInitializing
 	ProjectStatusReady               = domain.ProjectStatusReady
 	ProjectStatusError               = domain.ProjectStatusError
-	OpencodeWorkloadEventTypeCreated = domain.OpencodeWorkloadEventTypeCreated
-	OpencodeWorkloadEventTypeDeleted = domain.OpencodeWorkloadEventTypeDeleted
+	OpencodeWorkloadEventTypeCreated        = domain.OpencodeWorkloadEventTypeCreated
+	OpencodeWorkloadEventTypeDeleted        = domain.OpencodeWorkloadEventTypeDeleted
+	OpencodeWorkloadEventTypeFlavourChanged = domain.OpencodeWorkloadEventTypeFlavourChanged
 	SSHWorkloadEventTypeCreated      = domain.SSHWorkloadEventTypeCreated
 	SSHWorkloadEventTypeDeleted      = domain.SSHWorkloadEventTypeDeleted
 	VscodeWorkloadEventTypeCreated   = domain.VscodeWorkloadEventTypeCreated
