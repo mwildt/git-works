@@ -31,10 +31,14 @@ type Commit struct {
 }
 
 type Worktree struct {
-	Path   string `json:"path"`
-	Commit string `json:"commit"`
-	Branch string `json:"branch,omitempty"`
-	Bare   bool   `json:"bare,omitempty"`
+	Path string `json:"path"`
+	// RelPath ist der Pfad relativ zum Workspace-Verzeichnis (wird vom
+	// workspace-Service befuellt); liegt der Worktree ausserhalb des
+	// Workspace, bleibt der absolute Pfad erhalten.
+	RelPath string `json:"rel_path,omitempty"`
+	Commit  string `json:"commit"`
+	Branch  string `json:"branch,omitempty"`
+	Bare    bool   `json:"bare,omitempty"`
 }
 
 func NewGit() *Git {

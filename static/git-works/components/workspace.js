@@ -228,7 +228,7 @@ customElements.define('gw-workspace-project', class extends LitElement {
                     <ul class="worktree-list">
                         ${this.status.worktrees.map(worktree => html`
                             <li class="worktree-item">
-                                <span class="worktree-path" title=${worktree.path}>${worktree.path}</span>
+                                <span class="worktree-path" title=${worktree.path}>${worktree.rel_path || worktree.path}</span>
                                 ${worktree.branch ? html`<gw-badge>${worktree.branch}</gw-badge>` : undefined}
                                 ${worktree.commit ? html`<span class="worktree-commit">${worktree.commit.substring(0, 7)}</span>` : undefined}
                             </li>`)}
