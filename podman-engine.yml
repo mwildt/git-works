@@ -19,6 +19,7 @@ workloads:
       OPENCODE_SERVER_PASSWORD: "{{.oc_password}}"
       OPENCODE_FLAVOUR: "{{.oc_flavour}}"
       GITLAB_TOKEN: "{{.config_gitlab_token}}"
+      GW_MCP_KEY: "{{.gw_mcp_key}}"
   vscode:
     image: "ghcr.io/mwildt/git-works-vscode:latest"
     container_port: 8080
