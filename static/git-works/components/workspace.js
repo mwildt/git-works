@@ -4,6 +4,7 @@ import './atomic/badge.js';
 import './atomic/button.js';
 import './atomic/icon.js';
 import './atomic/error-message.js';
+import './atomic/input.js';
 import './commit-form.js';
 
 customElements.define('gw-workspace-project', class extends LitElement {
@@ -13,6 +14,7 @@ customElements.define('gw-workspace-project', class extends LitElement {
         project: {},
         commit: {},
         workspaceId: {},
+        readOnly: { type: Boolean },
         committing: {},
         showCommits: { type: Boolean },
         showGit: { type: Boolean },
@@ -205,7 +207,7 @@ customElements.define('gw-workspace-project', class extends LitElement {
                 </div>
 
                 <div slot="actions" class="project-actions">
-                    ${!this.waiting ? html`<gw-button small icon="arrows-rotate" @click=${() => this.init()}>Init</gw-button>` : undefined}
+                    ${!this.readOnly && !this.waiting ? html`<gw-button small icon="arrows-rotate" @click=${() => this.init()}>Init</gw-button>` : undefined}
                     ${this.status.initialized ? html`
                         <div class="download">
                             <gw-button small icon="download" @click=${(e) => this.toggleDownload(e)}>Download&nbsp;<gw-icon name="angle-down"></gw-icon></gw-button>
@@ -218,7 +220,7 @@ customElements.define('gw-workspace-project', class extends LitElement {
                                 </div>` : undefined}
                         </div>` : undefined}
                     <gw-button small icon="code-branch" @click=${() => this.showGit = true}>Git</gw-button>
-                    <gw-button small danger icon="trash" @click=${() => this.confirmDelete = true}>Löschen</gw-button>
+                    ${!this.readOnly ? html`<gw-button small danger icon="trash" @click=${() => this.confirmDelete = true}>Löschen</gw-button>` : undefined}
                 </div>
             </gw-row-footer>
 
@@ -392,23 +394,23 @@ customElements.define('gw-workspace-workload', class extends LitElement {
         return html`
             <gw-button icon="arrows-rotate" @click=${() => this.loadStatus()}>Status</gw-button>
 
-            ${status && status.idle_timeout_seconds
+            ${!this.readOnly && status && status.idle_timeout_seconds
                     ? html`<gw-button icon="rotate-right" @click=${() => this.reset()}>Reset</gw-button>`
                     : undefined}
 
-            ${statusKey === "up" 
+            ${!this.readOnly && statusKey === "up"
                     ? html`<gw-button danger icon="stop" @click=${() => this.stop()}>Stop</gw-button>`
                     : undefined}
-            
-            ${workload.type === "OpenCode" && statusKey === "up"
+
+            ${!this.readOnly && workload.type === "OpenCode" && statusKey === "up"
                 ? html`<gw-button primary icon="power-off" @click=${() => this.activate()}>Activate</gw-button>`
                 : undefined}
 
             ${workload.type === "VSCode" && statusKey === "up"
                     ? html`<gw-button primary icon="up-right-from-square" @click=${() => this.open()}>Open</gw-button>`
                     : undefined}
-            
-            ${statusKey != "up" && !this.waiting
+
+            ${!this.readOnly && statusKey != "up" && !this.waiting
                 ? html`<gw-button icon="play" @click=${() => this.run()}>Start</gw-button>`
                 : undefined}
         `
@@ -598,17 +600,33 @@ customElements.define('gw-workspace', class extends LitElement {
         .workspace-header h2 {
             margin: 0;
         }
+        .readers {
+            margin-top: 16px;
+        }
+        .reader-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .reader-add {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 8px;
+        }
     `;
 
     static properties = {
         workspaceId: {},
         workspace: {},
-        state: {}
+        state: {},
+        newReader: {}
     };
 
     constructor() {
         super();
         this.state = "loading"
+        this.newReader = '';
         this.addEventListener('gw-add-project::success', async () => {
             await this.reload();
         });
@@ -636,32 +654,82 @@ customElements.define('gw-workspace', class extends LitElement {
             return html`<h1>Beim Laden ist leider in Fehler aufgetreten.</h1>`
         }
 
+        const readOnly = this.workspace.access === 'read';
+        const isOwner = this.workspace.access !== 'read';
+        const readers = this.workspace.readers || [];
+
         return html`
             <div class="workspace-header">
-                <h2>${this.workspace.name}</h2>
+                <h2>${this.workspace.name} ${readOnly ? html`<gw-badge warn>Nur Lesezugriff</gw-badge>` : undefined}</h2>
                 <gw-button small icon="download" @click=${() => this.downloadZip()}>Workspace als ZIP</gw-button>
             </div>
 
             <div>
                 Owner ${this.workspace.owner}, am: ${this.workspace.created}
             </div>
-           
+
+            ${isOwner ? html`
+            <div class="readers">
+                <h3>Leser (Nur-Lese-Zugriff)</h3>
+                ${readers.length > 0
+                        ? readers.map(reader => html`
+                            <div class="reader-row">
+                                <span>${reader}</span>
+                                <gw-button small danger icon="trash" @click=${() => this.removeReader(reader)}>Entziehen</gw-button>
+                            </div>`)
+                        : html`<a>Bisher hat niemand Lesezugriff.</a>`}
+                <div class="reader-add">
+                    <gw-input .value=${this.newReader} placeholder="GitLab-Username" @input=${(e) => this.newReader = e.target.value}>
+                        <span slot="label">User freigeben</span>
+                    </gw-input>
+                    <gw-button small icon="plus" @click=${() => this.addReader()}>Freigeben</gw-button>
+                </div>
+            </div>` : undefined}
+
             <div>
                 <h3>Workloads</h3>
                 ${this.workspace.workloads.length > 0
                         ? this.workspace.workloads.map(workload => html`<gw-row>
-                            <gw-workspace-workload .workspaceId=${this.workspace.id} .workload=${workload}></gw-workspace-workload>
+                            <gw-workspace-workload .workspaceId=${this.workspace.id} .workload=${workload} .readOnly=${readOnly}></gw-workspace-workload>
                         </gw-row>`)
                         : html`<a>Bisher sind keine Workloads definiert.</a>`}
             </div>
             <div>
                 <h3>Projekte</h3>
-                <gw-add-project .workspaceId=${this.workspace.id}></gw-add-project>
-                ${this.workspace.projects.length > 0 
+                ${isOwner ? html`<gw-add-project .workspaceId=${this.workspace.id}></gw-add-project>` : undefined}
+                ${this.workspace.projects.length > 0
                     ? this.renderProjectTree(this.buildProjectTree(this.workspace.projects), 0)
                     : html`<a>Bisher sind keine Projekte vorhanden.</a>`}
             </div>
         `;
+    }
+
+    async addReader() {
+        const username = (this.newReader || '').trim();
+        if (!username) {
+            return;
+        }
+        const response = await fetch(`/api/workspace/${this.workspaceId}/reader`, {
+            method: "POST",
+            body: JSON.stringify({ username })
+        });
+        if (!response.ok) {
+            alert('Freigeben fehlgeschlagen')
+            throw new Error(`HTTP ${response.status}`);
+        }
+        this.newReader = '';
+        await this.reload();
+    }
+
+    async removeReader(username) {
+        const response = await fetch(`/api/workspace/${this.workspaceId}/reader/${encodeURIComponent(username)}`, {
+            method: "DELETE"
+        });
+        if (!response.ok) {
+            alert('Entziehen fehlgeschlagen')
+            throw new Error(`HTTP ${response.status}`);
+        }
+        await this.reload();
     }
 
     closeCommitForm() {
@@ -691,7 +759,7 @@ customElements.define('gw-workspace', class extends LitElement {
         return node.children.map(child => html`
             ${child.project !== undefined
                 ? html`<gw-row style="margin-left: ${depth * 24}px">
-                        <gw-workspace-project .workspaceId=${this.workspace.id} .project=${child.project}></gw-workspace-project>
+                        <gw-workspace-project .workspaceId=${this.workspace.id} .project=${child.project} .readOnly=${this.workspace.access === 'read'}></gw-workspace-project>
                     </gw-row>`
                 : undefined}
             ${child.children.length > 0

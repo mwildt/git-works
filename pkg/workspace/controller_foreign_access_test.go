@@ -24,6 +24,7 @@ import (
 	"gtihub.com/mwildt/git-works/pkg/git"
 	"gtihub.com/mwildt/git-works/pkg/gitlab"
 	"gtihub.com/mwildt/git-works/pkg/runtime"
+	"gtihub.com/mwildt/git-works/pkg/user"
 	"gtihub.com/mwildt/git-works/pkg/workspace/opencode"
 	"gtihub.com/mwildt/git-works/pkg/workspace/vscode"
 )
@@ -35,6 +36,8 @@ type foreignAccessFixture struct {
 	api         http.Handler
 	vscodeProxy http.Handler
 	sessions    *auth.Manager
+	repo        *Repository
+	userRepo    *user.Repository
 	alice       auth.Session
 	mallory     auth.Session
 	dataDir     string
@@ -114,7 +117,11 @@ requests:
 	}
 	dispatcher.RegisterFunc(NewWorkloadInitializer(repo).Handle)
 
-	service := NewService(repo, git.NewGit(), tokenProvider, ocService, vsService)
+	userRepo, err := user.NewRepository(repo.Store())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(repo, userRepo, git.NewGit(), tokenProvider, ocService, vsService)
 	controller, err := NewController(repo, service, sessions, view)
 	if err != nil {
 		t.Fatal(err)
@@ -143,6 +150,8 @@ requests:
 		api:         mux,
 		vscodeProxy: vsProxy,
 		sessions:    sessions,
+		repo:        repo,
+		userRepo:    userRepo,
 		alice:       alice,
 		mallory:     mallory,
 		dataDir:     dataDir,

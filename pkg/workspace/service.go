@@ -15,6 +15,7 @@ import (
 	"gtihub.com/mwildt/git-works/pkg/engine"
 	"gtihub.com/mwildt/git-works/pkg/git"
 	"gtihub.com/mwildt/git-works/pkg/gitlab"
+	"gtihub.com/mwildt/git-works/pkg/user"
 	"gtihub.com/mwildt/git-works/pkg/workspace/domain"
 	"gtihub.com/mwildt/git-works/pkg/workspace/opencode"
 	"gtihub.com/mwildt/git-works/pkg/workspace/vscode"
@@ -32,6 +33,7 @@ type ProjectStatus struct {
 
 type Service struct {
 	repo            *Repository
+	userRepo        *user.Repository
 	gitClient       *git.Git
 	tokenProvider   *gitlab.TokenProvider
 	opencodeService *opencode.Service
@@ -48,6 +50,7 @@ type WorkloadState struct {
 
 func NewService(
 	repo *Repository,
+	userRepo *user.Repository,
 	gitClient *git.Git,
 	tokenProvider *gitlab.TokenProvider,
 	opencodeService *opencode.Service,
@@ -55,6 +58,7 @@ func NewService(
 ) *Service {
 	return &Service{
 		repo:            repo,
+		userRepo:        userRepo,
 		gitClient:       gitClient,
 		tokenProvider:   tokenProvider,
 		opencodeService: opencodeService,
@@ -174,6 +178,9 @@ func (s *Service) WorkloadReset(ctx context.Context, workload Workload) error {
 }
 
 func (s *Service) ProjectInit(ctx context.Context, workspace *Workspace, project Project) error {
+	if owner, ok := auth.Owner(ctx); !ok || !workspace.HasOwner(owner) {
+		return Forbidden
+	}
 	token, err := s.tokenProvider.TokenFor(ctx)
 	if err != nil {
 		return Forbidden
@@ -269,6 +276,49 @@ func (s *Service) WorkloadStop(ctx context.Context, workspace *Workspace, worklo
 	})
 }
 
+// AddReader gibt einem User Lesezugriff (read-only) auf den Workspace. Nur
+// der Owner darf Reader pflegen. Die Freigabe wird zusaetzlich am User-Aggregat
+// persistiert.
+func (s *Service) AddReader(ctx context.Context, workspaceId uuid.UUID, username string) error {
+	workspace, err := s.repo.LoadByIdForWrite(ctx, workspaceId)
+	if err != nil {
+		return err
+	}
+	if err := workspace.AddReader(username); err != nil {
+		return err
+	}
+	if err := s.repo.Save(ctx, workspace); err != nil {
+		return err
+	}
+	if s.userRepo != nil {
+		if err := s.userRepo.GrantWorkspace(ctx, username, workspace.Id, workspace.Name, workspace.Owner); err != nil {
+			slog.Default().Error("unable to persist workspace grant on user aggregate", "username", username, "workspaceId", workspaceId, "error", err)
+		}
+	}
+	return nil
+}
+
+// RemoveReader entzieht einem User den Lesezugriff auf den Workspace. Nur der
+// Owner darf Reader pflegen.
+func (s *Service) RemoveReader(ctx context.Context, workspaceId uuid.UUID, username string) error {
+	workspace, err := s.repo.LoadByIdForWrite(ctx, workspaceId)
+	if err != nil {
+		return err
+	}
+	if !workspace.RemoveReader(username) {
+		return NotFound
+	}
+	if err := s.repo.Save(ctx, workspace); err != nil {
+		return err
+	}
+	if s.userRepo != nil {
+		if err := s.userRepo.RevokeWorkspace(ctx, username, workspace.Id); err != nil {
+			slog.Default().Error("unable to persist workspace revoke on user aggregate", "username", username, "workspaceId", workspaceId, "error", err)
+		}
+	}
+	return nil
+}
+
 func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
 	workspace, err := s.repo.byId(ctx, id)
 	if err != nil {
@@ -278,6 +328,14 @@ func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
 	// Save the workspace with workload delete events
 	if err := s.repo.Delete(ctx, id); err != nil {
 		return err
+	}
+
+	if s.userRepo != nil {
+		for _, reader := range workspace.Readers {
+			if err := s.userRepo.RevokeWorkspace(ctx, reader, id); err != nil {
+				slog.Default().Error("unable to revoke workspace on user aggregate", "username", reader, "workspaceId", id, "error", err)
+			}
+		}
 	}
 
 	go func() {
@@ -291,7 +349,7 @@ func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
 }
 
 func (s *Service) DeleteProject(ctx context.Context, workspaceId uuid.UUID, projectId uuid.UUID) error {
-	workspace, project, err := s.repo.ProjectById(ctx, workspaceId, projectId)
+	workspace, project, err := s.repo.ProjectByIdForWrite(ctx, workspaceId, projectId)
 	if err != nil {
 		return err
 	}
@@ -314,7 +372,7 @@ func (s *Service) DeleteProject(ctx context.Context, workspaceId uuid.UUID, proj
 }
 
 func (s *Service) ProjectCommit(ctx context.Context, workspaceId uuid.UUID, projectId uuid.UUID, request CommitRequest) error {
-	workspace, project, err := s.repo.ProjectById(ctx, workspaceId, projectId)
+	workspace, project, err := s.repo.ProjectByIdForWrite(ctx, workspaceId, projectId)
 	if err != nil {
 		return err
 	}
@@ -323,7 +381,7 @@ func (s *Service) ProjectCommit(ctx context.Context, workspaceId uuid.UUID, proj
 }
 
 func (s *Service) ProjectPush(ctx context.Context, workspaceId uuid.UUID, projectId uuid.UUID, request PushRequest) error {
-	workspace, project, err := s.repo.ProjectById(ctx, workspaceId, projectId)
+	workspace, project, err := s.repo.ProjectByIdForWrite(ctx, workspaceId, projectId)
 	if err != nil {
 		return err
 	}
@@ -338,7 +396,7 @@ func (s *Service) ProjectPush(ctx context.Context, workspaceId uuid.UUID, projec
 }
 
 func (s *Service) ProjectCommitPush(ctx context.Context, workspaceId uuid.UUID, projectId uuid.UUID, request CommitRequest) error {
-	workspace, project, err := s.repo.ProjectById(ctx, workspaceId, projectId)
+	workspace, project, err := s.repo.ProjectByIdForWrite(ctx, workspaceId, projectId)
 	if err != nil {
 		return err
 	}
@@ -415,6 +473,9 @@ func currentBranch(dir string) string {
 }
 
 func (s *Service) CreateVscodeWorkload(ctx context.Context, workspace *Workspace) error {
+	if owner, ok := auth.Owner(ctx); !ok || !workspace.HasOwner(owner) {
+		return Forbidden
+	}
 	if err := workspace.CreateVscodeWorkload(); err != nil {
 		return err
 	}

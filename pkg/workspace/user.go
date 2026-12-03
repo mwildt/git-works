@@ -13,10 +13,16 @@ const (
 	WorkloadStateDown = "down"
 )
 
+const (
+	AccessOwner = "owner"
+	AccessRead  = "read"
+)
+
 type UserWorkspace struct {
 	Id      uuid.UUID `json:"id,omitempty"`
 	Name    string    `json:"name,omitempty"`
 	Owner   string    `json:"owner,omitempty"`
+	Access  string    `json:"access,omitempty"`
 	Created time.Time `json:"created"`
 }
 
@@ -109,22 +115,57 @@ func (uw *UserWorkspacesView) Handle(_ context.Context, envelope events.Envelope
 			Name:    e.Name,
 			Created: e.Created,
 			Owner:   e.Owner,
+			Access:  AccessOwner,
 		})
 		uw.data[e.Owner] = user
 
 	case *WorkspaceDeleted:
-		user, ok := uw.data[e.Owner]
+		// Der Workspace verschwindet aus der View aller User (Owner + Reader).
+		for user, list := range uw.data {
+			newUser := make([]UserWorkspace, 0, len(list))
+			for _, item := range list {
+				if item.Id != e.Id {
+					newUser = append(newUser, item)
+				}
+			}
+			uw.data[user] = newUser
+		}
+		delete(uw.workloads, e.Id)
+
+	case *WorkspaceReaderAdded:
+		user, ok := uw.data[e.Username]
+		if !ok {
+			user = make([]UserWorkspace, 0)
+		}
+		found := false
+		for _, item := range user {
+			if item.Id == e.WorkspaceId {
+				found = true
+				break
+			}
+		}
+		if !found {
+			user = append(user, UserWorkspace{
+				Id:     e.WorkspaceId,
+				Name:   e.Name,
+				Owner:  e.Owner,
+				Access: AccessRead,
+			})
+		}
+		uw.data[e.Username] = user
+
+	case *WorkspaceReaderRemoved:
+		user, ok := uw.data[e.Username]
 		if !ok {
 			return nil
 		}
-		newUser := make([]UserWorkspace, 0)
+		newUser := make([]UserWorkspace, 0, len(user))
 		for _, item := range user {
-			if item.Id != e.Id {
+			if !(item.Id == e.WorkspaceId && item.Access == AccessRead) {
 				newUser = append(newUser, item)
 			}
 		}
-		uw.data[e.Owner] = newUser
-		delete(uw.workloads, e.Id)
+		uw.data[e.Username] = newUser
 
 	case *OpencodeWorkloadCreated:
 		uw.addWorkload(e.WorkspaceId, e.Id, e.Type)

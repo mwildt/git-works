@@ -24,6 +24,8 @@ const (
 	VscodeWorkloadEventTypeDeleted   = "vscode.deleted"
 	WorkloadEventTypeStarted         = "workload.started"
 	WorkloadEventTypeStopped         = "workload.stopped"
+	ReaderEventTypeAdded             = "reader.added"
+	ReaderEventTypeRemoved           = "reader.removed"
 )
 
 const (
@@ -165,4 +167,27 @@ type WorkloadStopped struct {
 
 func (e WorkloadStopped) EventType() string {
 	return WorkloadEventTypeStopped
+}
+
+// WorkspaceReaderAdded wird ausgeloest, wenn ein User Lesezugriff (read-only)
+// auf den Workspace erhaelt. Name und Owner des Workspaces sind mit im Event,
+// damit Views den Workspace im User direkt einblenden koennen.
+type WorkspaceReaderAdded struct {
+	WorkspaceId uuid.UUID `json:"workspace_id"`
+	Username    string    `json:"username"`
+	Name        string    `json:"name,omitempty"`
+	Owner       string    `json:"owner,omitempty"`
+}
+
+func (e WorkspaceReaderAdded) EventType() string {
+	return ReaderEventTypeAdded
+}
+
+type WorkspaceReaderRemoved struct {
+	WorkspaceId uuid.UUID `json:"workspace_id"`
+	Username    string    `json:"username"`
+}
+
+func (e WorkspaceReaderRemoved) EventType() string {
+	return ReaderEventTypeRemoved
 }

@@ -126,7 +126,9 @@ customElements.define('gw-workspaces', class extends LitElement {
                         <h3><a href="#/workspace?workspaceId=${workspace.id}" @click=${()=> {
                                 router.go('/user/workspace', {workspaceId: workspace.id});
                         }}>${workspace.name}</a></h3>
-                        <small>Erstellt von ${workspace.owner} | erstellt am ${workspace.created} | ${workspace.id} |  <gw-action @click="${() => this.confirmDelete = workspace}">Entfernen</gw-action></small>
+                        <small>Erstellt von ${workspace.owner} | erstellt am ${workspace.created} | ${workspace.id}
+                            ${workspace.access === 'read' ? html` | <strong>Nur Lesezugriff</strong>` : html` | <gw-action @click="${() => this.confirmDelete = workspace}">Entfernen</gw-action>`}
+                        </small>
                     </gw-row>
                 `)}
             </div>
