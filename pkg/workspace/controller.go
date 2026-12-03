@@ -147,6 +147,30 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 		sendJson(w, http.StatusCreated, ToWorkspaceResponse(workspace))
 	})))
 
+	// Fork: neuen Workspace anlegen und Projekte + Workspace-Dateien des
+	// Quell-Workspaces kopieren. Lesezugriff auf den Quell-Workspace genuegt.
+	api.HandleFunc("POST /api/workspace/{workspaceId}/fork", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		workspaceId, err := uuid.Parse(r.PathValue("workspaceId"))
+		if err != nil {
+			slog.Default().Warn("invalid ws id")
+			sendErrorMessage(w, http.StatusBadRequest, "invalid workspace id")
+			return
+		}
+		var request CreateRequest
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil && !errors.Is(err, io.EOF) {
+			http.Error(w, "invalid JSON", http.StatusBadRequest)
+			return
+		}
+		workspace, err := service.Fork(r.Context(), workspaceId, request)
+		if err != nil {
+			sendError(w, err)
+			return
+		}
+		response := ToWorkspaceResponse(workspace)
+		response.Access = AccessOwner
+		sendJson(w, http.StatusCreated, response)
+	})))
+
 	api.HandleFunc("GET /api/workspace/{workspaceId}", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		workspaceId, err := uuid.Parse(r.PathValue("workspaceId"))
 		if err != nil {

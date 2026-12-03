@@ -127,6 +127,7 @@ customElements.define('gw-workspaces', class extends LitElement {
                                 router.go('/user/workspace', {workspaceId: workspace.id});
                         }}>${workspace.name}</a></h3>
                         <small>Erstellt von ${workspace.owner} | erstellt am ${workspace.created} | ${workspace.id}
+                            | <gw-action @click="${() => this.fork(workspace)}">Fork</gw-action>
                             ${workspace.access === 'read' ? html` | <strong>Nur Lesezugriff</strong>` : html` | <gw-action @click="${() => this.confirmDelete = workspace}">Entfernen</gw-action>`}
                         </small>
                     </gw-row>
@@ -155,6 +156,22 @@ customElements.define('gw-workspaces', class extends LitElement {
         });
         if (!delResponse.ok) {
             throw new Error(`HTTP ${delResponse.status}`);
+        }
+        await this.reload();
+    }
+
+    async fork(workspace) {
+        const name = prompt('Name für den Fork (leer = "' + workspace.name + '-fork"):');
+        if (name === null) {
+            return;
+        }
+        const response = await fetch(`/api/workspace/${workspace.id}/fork`, {
+            method: "POST",
+            body: JSON.stringify({ name: name.trim() })
+        });
+        if (!response.ok) {
+            alert('Fork fehlgeschlagen: HTTP ' + response.status);
+            throw new Error(`HTTP ${response.status}`);
         }
         await this.reload();
     }

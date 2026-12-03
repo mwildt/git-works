@@ -89,6 +89,58 @@ func (s *Service) Create(ctx context.Context, request CreateRequest) (*Workspace
 	return workspace, nil
 }
 
+// Fork legt einen neuen Workspace des aktuellen Users an und kopiert die
+// Projekte des Quell-Workspaces (als Events) sowie die Workspace-Dateien auf
+// Platte in den neuen Workspace. Lesezugriff auf den Quell-Workspace genuegt.
+func (s *Service) Fork(ctx context.Context, sourceId uuid.UUID, request CreateRequest) (*Workspace, error) {
+	owner, ok := auth.Owner(ctx)
+	if !ok {
+		return nil, Forbidden
+	}
+
+	source, err := s.repo.LoadById(ctx, sourceId)
+	if err != nil {
+		return nil, err
+	}
+
+	flavour := request.Flavour
+	if flavour == "" {
+		flavour = source.Flavour
+	}
+	flavour, err = opencode.NormalizeFlavour(flavour)
+	if err != nil {
+		return nil, err
+	}
+
+	name := request.Name
+	if name == "" {
+		name = source.Name + "-fork"
+	}
+
+	workspace := domain.NewWorkspace(owner, name, flavour)
+
+	// Workspace-Dateien zuerst kopieren, damit der ProjectCreateListener die
+	// kopierten Repos nicht erneut clonen muss (erkennt er am vorhandenen .git).
+	if err := os.MkdirAll(workspace.WorkspaceDir(), os.ModePerm); err != nil {
+		slog.Default().Error("failed to create fork workspace directory", "error", err)
+	}
+	if err := copyDir(source.WorkspaceDir(), workspace.WorkspaceDir()); err != nil {
+		slog.Default().Error("failed to copy workspace files", "source", sourceId, "error", err)
+	}
+
+	for _, project := range source.Projects {
+		if err := workspace.AddProject(project.Path, project.GitUrl, project.Branch, project.WorkBranch); err != nil {
+			slog.Default().Warn("unable to copy project on fork", "path", project.Path, "error", err)
+		}
+	}
+
+	if err := s.repo.Save(ctx, workspace); err != nil {
+		return nil, err
+	}
+
+	return workspace, nil
+}
+
 func (s *Service) ProjectStatus(_ context.Context, workspace *Workspace, project Project) (ProjectStatus, error) {
 	projectDir := path.Join(workspace.WorkspaceDir(), project.Path)
 	// den branch zu bestimmenen ist eigentlich deutlich komplizietrer....
