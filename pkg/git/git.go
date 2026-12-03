@@ -262,6 +262,12 @@ func (g *Git) Worktrees(dir string) ([]Worktree, error) {
 	if !isGitRepo(dir) {
 		return []Worktree{}, nil
 	}
+	// git worktree list liefert absolute Pfade; bei relativem dir wuerde
+	// filepath.Rel sonst einen Fehler liefern und Relative leer bleiben.
+	absDir, err := filepath.Abs(dir)
+	if err != nil {
+		absDir = dir
+	}
 	cmd := exec.Command("git", "-C", dir, "worktree", "list", "--porcelain")
 	output, err := cmd.Output()
 	if err != nil {
@@ -286,7 +292,11 @@ func (g *Git) Worktrees(dir string) ([]Worktree, error) {
 		switch {
 		case strings.HasPrefix(line, "worktree "):
 			current.Path = strings.TrimSpace(strings.TrimPrefix(line, "worktree "))
-			if rel, err := filepath.Rel(dir, current.Path); err == nil {
+			wtPath := current.Path
+			if !filepath.IsAbs(wtPath) {
+				wtPath = filepath.Join(absDir, wtPath)
+			}
+			if rel, err := filepath.Rel(absDir, wtPath); err == nil {
 				current.Relative = filepath.ToSlash(rel)
 			}
 		case strings.HasPrefix(line, "HEAD "):
