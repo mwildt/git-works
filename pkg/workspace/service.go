@@ -84,6 +84,20 @@ func (s *Service) Create(ctx context.Context, request CreateRequest) (*Workspace
 	return workspace, nil
 }
 
+// AddOwner fuegt der Workspace einen weiteren Owner hinzu (Sharing). Nur ein
+// bereits berechtigter Owner (LoadById prueft HasOwner) kann weitere Owner
+// hinzufuegen.
+func (s *Service) AddOwner(ctx context.Context, workspaceId uuid.UUID, owner string) error {
+	workspace, err := s.repo.LoadById(ctx, workspaceId)
+	if err != nil {
+		return err
+	}
+	if err := workspace.AddOwner(owner); err != nil {
+		return err
+	}
+	return s.repo.Save(ctx, workspace)
+}
+
 func (s *Service) ProjectStatus(_ context.Context, workspace *Workspace, project Project) (ProjectStatus, error) {
 	projectDir := path.Join(workspace.WorkspaceDir(), project.Path)
 	// den branch zu bestimmenen ist eigentlich deutlich komplizietrer....

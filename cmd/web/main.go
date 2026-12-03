@@ -26,6 +26,7 @@ import (
 	"gtihub.com/mwildt/git-works/pkg/gitlab"
 	"gtihub.com/mwildt/git-works/pkg/misc"
 	"gtihub.com/mwildt/git-works/pkg/runtime"
+	"gtihub.com/mwildt/git-works/pkg/user"
 	workspaces "gtihub.com/mwildt/git-works/pkg/workspace"
 	"gtihub.com/mwildt/git-works/pkg/workspace/opencode"
 	"gtihub.com/mwildt/git-works/pkg/workspace/vscode"
@@ -197,9 +198,22 @@ func main() {
 	}()
 
 	// **********************************************************+
+	// User-Aggregate: eigener Event-Log; der Listener verknuepft
+	// User mit Workspaces (Owner/Sharing)
+	// **********************************************************+
+	userRepo, err := user.NewRepository(config.GetEnv("USER_LOG", "./data/user.v2.log"), dispatcher)
+	if err != nil {
+		log.Fatal(err)
+	}
+	dispatcher.RegisterFunc(user.NewWorkspaceListener(userRepo).Handle)
+
+	// **********************************************************+
 	// und jetzt das Replay ALLER Events starten
 	// **********************************************************+
 	if err = workspaceRepo.Replay(); err != nil {
+		log.Fatal(err)
+	}
+	if err = userRepo.Replay(); err != nil {
 		log.Fatal(err)
 	}
 

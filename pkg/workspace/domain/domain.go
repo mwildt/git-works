@@ -20,6 +20,7 @@ type (
 		Id        uuid.UUID
 		Name      string
 		Owner     string
+		Owners    []string
 		Flavour   string
 		Projects  []Project
 		Workloads []Workload
@@ -82,6 +83,7 @@ func NewWorkspace(owner string, name string, flavour string) *Workspace {
 	return &Workspace{
 		Id:        id,
 		Owner:     owner,
+		Owners:    []string{},
 		Name:      name,
 		Flavour:   flavour,
 		Created:   time.Now(),
@@ -228,7 +230,34 @@ func (workspace *Workspace) WorkloadById(id uuid.UUID) (Workload, bool) {
 }
 
 func (workspace *Workspace) HasOwner(owner string) bool {
-	return workspace.Owner == owner
+	if workspace.Owner == owner {
+		return true
+	}
+	for _, o := range workspace.Owners {
+		if o == owner {
+			return true
+		}
+	}
+	return false
+}
+
+// AddOwner fuegt einen weiteren Owner zur Workspace hinzu (Sharing). Der
+// primaere Owner kann nicht erneut hinzugefuegt werden.
+func (workspace *Workspace) AddOwner(owner string) error {
+	owner = strings.TrimSpace(owner)
+	if owner == "" {
+		return fmt.Errorf("owner must not be empty")
+	}
+	if workspace.HasOwner(owner) {
+		return fmt.Errorf("user %q is already an owner of this workspace", owner)
+	}
+	event := &WorkspaceOwnerAdded{
+		Id:    workspace.Id,
+		Owner: owner,
+	}
+	workspace.apply(event)
+	workspace.events = append(workspace.events, event)
+	return nil
 }
 
 func (workspace *Workspace) apply(event DomainEvent) {
@@ -236,9 +265,22 @@ func (workspace *Workspace) apply(event DomainEvent) {
 	case *WorkspaceCreated:
 		workspace.Id = e.Id
 		workspace.Owner = e.Owner
+		workspace.Owners = []string{}
 		workspace.Name = e.Name
 		workspace.Flavour = e.Flavour
 		workspace.Created = e.Created
+
+	case *WorkspaceOwnerAdded:
+		alreadyOwner := false
+		for _, o := range workspace.Owners {
+			if o == e.Owner {
+				alreadyOwner = true
+				break
+			}
+		}
+		if !alreadyOwner {
+			workspace.Owners = append(workspace.Owners, e.Owner)
+		}
 
 	case *ProjectCreated:
 		workspace.Projects = append(workspace.Projects, Project{

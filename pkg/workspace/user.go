@@ -30,6 +30,8 @@ type UserWorkload struct {
 
 type UserWorkspacesView struct {
 	data map[string][]UserWorkspace
+	// byId: workspaceId -> UserWorkspace (zum Nachschlagen beim Teilen)
+	byId map[uuid.UUID]UserWorkspace
 	// workloads: workspaceId -> workloadId -> UserWorkload
 	workloads map[uuid.UUID]map[uuid.UUID]UserWorkload
 }
@@ -37,6 +39,7 @@ type UserWorkspacesView struct {
 func NewUserWorkspacesView() *UserWorkspacesView {
 	return &UserWorkspacesView{
 		data:      make(map[string][]UserWorkspace),
+		byId:      make(map[uuid.UUID]UserWorkspace),
 		workloads: make(map[uuid.UUID]map[uuid.UUID]UserWorkload),
 	}
 }
@@ -104,26 +107,43 @@ func (uw *UserWorkspacesView) Handle(_ context.Context, envelope events.Envelope
 		if !ok {
 			user = make([]UserWorkspace, 0)
 		}
-		user = append(user, UserWorkspace{
+		entry := UserWorkspace{
 			Id:      e.Id,
 			Name:    e.Name,
 			Created: e.Created,
 			Owner:   e.Owner,
-		})
+		}
+		user = append(user, entry)
 		uw.data[e.Owner] = user
+		uw.byId[e.Id] = entry
 
-	case *WorkspaceDeleted:
-		user, ok := uw.data[e.Owner]
+	case *WorkspaceOwnerAdded:
+		entry, ok := uw.byId[e.Id]
 		if !ok {
 			return nil
 		}
-		newUser := make([]UserWorkspace, 0)
+		user, ok := uw.data[e.Owner]
+		if !ok {
+			user = make([]UserWorkspace, 0)
+		}
 		for _, item := range user {
-			if item.Id != e.Id {
-				newUser = append(newUser, item)
+			if item.Id == e.Id {
+				return nil
 			}
 		}
-		uw.data[e.Owner] = newUser
+		uw.data[e.Owner] = append(user, entry)
+
+	case *WorkspaceDeleted:
+		for owner, user := range uw.data {
+			newUser := make([]UserWorkspace, 0, len(user))
+			for _, item := range user {
+				if item.Id != e.Id {
+					newUser = append(newUser, item)
+				}
+			}
+			uw.data[owner] = newUser
+		}
+		delete(uw.byId, e.Id)
 		delete(uw.workloads, e.Id)
 
 	case *OpencodeWorkloadCreated:

@@ -29,6 +29,7 @@ func NewRepository(file string, dispatcher *events.Dispatcher) (*Repository, err
 	eventTypes := map[string]eventsource.EventFactory{
 		EventTypeCreated:                 func() events.DomainEvent { return &WorkspaceCreated{} },
 		EventTypeDeleted:                 func() events.DomainEvent { return &WorkspaceDeleted{} },
+		EventTypeOwnerAdded:              func() events.DomainEvent { return &WorkspaceOwnerAdded{} },
 		ProjectEventTypeCreated:          func() events.DomainEvent { return &ProjectCreated{} },
 		ProjectEventTypeDeleted:          func() events.DomainEvent { return &ProjectDeleted{} },
 		ProjectEventTypeInitialized:      func() events.DomainEvent { return &ProjectInitialized{} },
@@ -91,8 +92,9 @@ func (repo *Repository) Delete(ctx context.Context, workspaceId uuid.UUID) error
 		return err
 	}
 	event := &WorkspaceDeleted{
-		Owner: workspace.Owner,
-		Id:    workspace.Id,
+		Owner:  workspace.Owner,
+		Owners: append([]string{workspace.Owner}, workspace.Owners...),
+		Id:     workspace.Id,
 	}
 
 	return repo.Append(ctx, workspace.Id, event)

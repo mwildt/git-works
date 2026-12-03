@@ -164,6 +164,27 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 		sendJson(w, http.StatusOK, ToWorkspaceResponse(workspace))
 	})))
 
+	api.HandleFunc("POST /api/workspace/{workspaceId}/owner", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		workspaceId, err := uuid.Parse(r.PathValue("workspaceId"))
+		if err != nil {
+			slog.Default().Warn("invalid ws id")
+			sendErrorMessage(w, http.StatusBadRequest, "invalid workspace id")
+			return
+		}
+		var request struct {
+			Owner string `json:"owner"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			http.Error(w, "invalid JSON", http.StatusBadRequest)
+			return
+		}
+		if err := service.AddOwner(r.Context(), workspaceId, request.Owner); err != nil {
+			sendError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+	})))
+
 	api.HandleFunc("DELETE /api/workspace/{workspaceId}", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		workspaceId, err := uuid.Parse(r.PathValue("workspaceId"))
 		if err != nil {
@@ -707,6 +728,7 @@ type ProjectResponse struct {
 type WorkspaceResponse struct {
 	Id        uuid.UUID          `json:"id"`
 	Owner     string             `json:"owner"`
+	Owners    []string           `json:"owners"`
 	Name      string             `json:"name"`
 	Created   string             `json:"created"`
 	Projects  []ProjectResponse  `json:"projects"`
@@ -718,6 +740,7 @@ func ToWorkspaceResponse(workspace *Workspace) WorkspaceResponse {
 		Id:        workspace.Id,
 		Name:      workspace.Name,
 		Owner:     workspace.Owner,
+		Owners:    append([]string{}, workspace.Owners...),
 		Created:   workspace.Created.Format(time.RFC3339),
 		Projects:  make([]ProjectResponse, 0),
 		Workloads: make([]WorkloadResponse, 0),

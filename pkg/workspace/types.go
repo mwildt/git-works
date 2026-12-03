@@ -14,6 +14,7 @@ type (
 
 	WorkspaceCreated        = domain.WorkspaceCreated
 	WorkspaceDeleted        = domain.WorkspaceDeleted
+	WorkspaceOwnerAdded     = domain.WorkspaceOwnerAdded
 	ProjectCreated          = domain.ProjectCreated
 	ProjectDeleted          = domain.ProjectDeleted
 	ProjectInitialized      = domain.ProjectInitialized
@@ -31,6 +32,7 @@ type (
 const (
 	EventTypeCreated                 = domain.EventTypeCreated
 	EventTypeDeleted                 = domain.EventTypeDeleted
+	EventTypeOwnerAdded              = domain.EventTypeOwnerAdded
 	ProjectEventTypeCreated          = domain.ProjectEventTypeCreated
 	ProjectEventTypeDeleted          = domain.ProjectEventTypeDeleted
 	ProjectEventTypeInitialized      = domain.ProjectEventTypeInitialized

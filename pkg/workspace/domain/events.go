@@ -12,6 +12,7 @@ type DomainEvent = events.DomainEvent
 const (
 	EventTypeCreated                 = "created"
 	EventTypeDeleted                 = "deleted"
+	EventTypeOwnerAdded              = "owner.added"
 	ProjectEventTypeCreated          = "project.created"
 	ProjectEventTypeDeleted          = "project.deleted"
 	ProjectEventTypeInitialized      = "project.initialized"
@@ -45,8 +46,18 @@ func (e WorkspaceCreated) EventType() string {
 }
 
 type WorkspaceDeleted struct {
-	Owner string
-	Id    uuid.UUID
+	Owner  string
+	Owners []string `json:"owners,omitempty"`
+	Id     uuid.UUID
+}
+
+type WorkspaceOwnerAdded struct {
+	Id    uuid.UUID `json:"id"`
+	Owner string    `json:"owner"`
+}
+
+func (e WorkspaceOwnerAdded) EventType() string {
+	return EventTypeOwnerAdded
 }
 
 func (e WorkspaceDeleted) EventType() string {
