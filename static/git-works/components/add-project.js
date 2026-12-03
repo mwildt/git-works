@@ -142,7 +142,7 @@ customElements.define('gw-add-project', class extends LitElement {
 
                 ${this.model.project !== undefined
                     ? html`
-                        <h4>Branch auswählen</h4>
+                        <h4>Source-Branch auswählen</h4>
                         <div class="selectable-list">
                             ${this.branches && this.branches.map(branch => html`
                                 <gw-selectable 
@@ -153,6 +153,17 @@ customElements.define('gw-add-project', class extends LitElement {
                                 </gw-selectable>
                             `)}
                         </div>
+
+                        ${this.model.branch !== undefined
+                            ? html`
+                        <div class="section">
+                            <h4>Work-Branch festlegen</h4>
+                            <span class="description">Der Work-Branch wird nach dem Auschecken auf Basis von ${this.model.branch.name} neu angelegt; Pushes landen standardmäßig auf diesem Branch</span>
+                            <gw-input .value=${this.model.work_branch || ''} @input=${(e) => this.model = { ...this.model, work_branch: e.target.value }} >
+                                <span slot="label">Work-Branch</span>
+                            </gw-input>
+                        </div>`
+                            : undefined}
 
                         <div class="section">
                             <h4>Zielpfad festlegen</h4>
@@ -174,6 +185,7 @@ customElements.define('gw-add-project', class extends LitElement {
         return this.model
         && !this.empty(this.model.path)
         && this.model.branch != undefined
+        && !this.empty(this.model.work_branch)
         && this.model.project != undefined
     }
 
@@ -181,7 +193,11 @@ customElements.define('gw-add-project', class extends LitElement {
         return v === undefined || v.length == 0
     }
     async selectBranch(branch) {
-        this.model = { ...this.model, branch };
+        this.model = {
+            ...this.model,
+            branch,
+            work_branch: this.empty(this.model?.work_branch) ? `${branch.name}-work` : this.model.work_branch,
+        };
     }
 
     onSearchInput(e) {

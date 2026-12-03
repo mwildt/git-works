@@ -87,7 +87,7 @@ func (s *Service) Create(ctx context.Context, request CreateRequest) (*Workspace
 func (s *Service) ProjectStatus(_ context.Context, workspace *Workspace, project Project) (ProjectStatus, error) {
 	projectDir := path.Join(workspace.WorkspaceDir(), project.Path)
 	// den branch zu bestimmenen ist eigentlich deutlich komplizietrer....
-	commits, err := s.gitClient.CommitsAhead(projectDir, "origin/"+project.Branch)
+	commits, err := s.gitClient.CommitsAhead(projectDir, upstreamRef(projectDir, project))
 	if err != nil {
 		slog.Default().Warn("unable to determine commits ahead", "error", err)
 		commits = []git.Commit{}
@@ -324,6 +324,8 @@ func (s *Service) ProjectPush(ctx context.Context, workspaceId uuid.UUID, projec
 	if err != nil {
 		return Forbidden
 	}
+	// leerer Branch pusht HEAD (git push -u origin HEAD); nach dem Init ist
+	// HEAD der Work-Branch des Projekts
 	slog.Default().Info("push", "workspaceId", workspaceId, "projectId", projectId, "branch", request.Branch)
 	return s.gitClient.Push(token, path.Join(workspace.WorkspaceDir(), project.Path), request.Branch)
 }
@@ -339,6 +341,36 @@ func (s *Service) ProjectCommitPush(ctx context.Context, workspaceId uuid.UUID, 
 	}
 	slog.Default().Info("commit push", "workspaceId", workspaceId, "projectId", projectId)
 	return s.gitClient.CommitAndPush(token, path.Join(workspace.WorkspaceDir(), project.Path), request.Message, "HEAD")
+}
+
+// upstreamRef bestimmt den Remote-Ref, gegen den lokale Aenderungen gemessen
+// werden: der Work-Branch (falls gesetzt und remote vorhanden), sonst der
+// Source-Branch.
+func upstreamRef(dir string, project Project) string {
+	candidates := make([]string, 0, 2)
+	if project.WorkBranch != "" {
+		candidates = append(candidates, "origin/"+project.WorkBranch)
+	}
+	if project.Branch != "" {
+		candidates = append(candidates, "origin/"+project.Branch)
+	}
+	for _, ref := range candidates {
+		if gitRefExists(dir, ref) {
+			return ref
+		}
+	}
+	if len(candidates) > 0 {
+		return candidates[0]
+	}
+	return "HEAD"
+}
+
+func gitRefExists(dir string, ref string) bool {
+	if !isGitRepo(dir) {
+		return false
+	}
+	cmd := exec.Command("git", "-C", dir, "rev-parse", "--verify", "--quiet", ref)
+	return cmd.Run() == nil
 }
 
 func isGitRepo(dir string) bool {

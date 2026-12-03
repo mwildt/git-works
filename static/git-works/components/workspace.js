@@ -187,7 +187,7 @@ customElements.define('gw-workspace-project', class extends LitElement {
             </gw-row-footer>
             
             ${this.showGit ? html `<gw-modal>
-                <gw-project-git .workspaceId=${this.workspaceId} .project=${this.project} .commitBranch=${this.project.branch}
+                <gw-project-git .workspaceId=${this.workspaceId} .project=${this.project} .commitBranch=${''}
                         @gw-project-git::success=${() => {
                             this.loadStatus();
                             this.showGit = false
