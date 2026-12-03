@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"strings"
 	"time"
 	"uuid"
@@ -141,8 +142,53 @@ func (s *Service) Fork(ctx context.Context, sourceId uuid.UUID, request CreateRe
 	return workspace, nil
 }
 
-func (s *Service) ProjectStatus(_ context.Context, workspace *Workspace, project Project) (ProjectStatus, error) {
-	projectDir := path.Join(workspace.WorkspaceDir(), project.Path)
+// worktreeDir loest einen Worktree (relativer Pfad zum Projektverzeichnis, z.B.
+// "../feature-wt") auf sein Verzeichnis auf. Leer oder "." bedeutet der
+// Haupt-Worktree (das Projektverzeichnis selbst). Nicht registrierte Worktrees
+// liefern NotFound. Zurueckgegeben wird auch ein Label (Branch bzw. relativer
+// Pfad) fuer Download-Dateinamen.
+func (s *Service) worktreeDir(workspace *Workspace, project Project, worktree string) (string, string, error) {
+	projectDir, err := resolveProjectDir(workspace, project)
+	if err != nil {
+		return "", "", err
+	}
+	worktree = filepath.ToSlash(path.Clean(strings.TrimSpace(worktree)))
+	if worktree == "" || worktree == "." {
+		return projectDir, "", nil
+	}
+	worktrees, err := s.gitClient.Worktrees(projectDir)
+	if err != nil {
+		return "", "", err
+	}
+	// Nur registrierte Worktrees des Projekts sind zulaessig; darueber ist
+	// sichergestellt, dass das aufgeloeste Verzeichnis zum Projekt gehoert.
+	for _, wt := range worktrees {
+		if wt.Relative == worktree {
+			dir := filepath.Join(projectDir, filepath.FromSlash(worktree))
+			label := wt.Branch
+			if label == "" {
+				label = worktree
+			}
+			return dir, label, nil
+		}
+	}
+	return "", "", NotFound
+}
+
+// WorktreeLabel liefert das Label (Branch oder relativer Pfad) eines Worktrees.
+func (s *Service) WorktreeLabel(workspace *Workspace, project Project, worktree string) string {
+	_, label, err := s.worktreeDir(workspace, project, worktree)
+	if err != nil {
+		return strings.TrimPrefix(filepath.ToSlash(path.Clean(worktree)), "./")
+	}
+	return label
+}
+
+func (s *Service) ProjectStatus(_ context.Context, workspace *Workspace, project Project, worktree string) (ProjectStatus, error) {
+	projectDir, _, err := s.worktreeDir(workspace, project, worktree)
+	if err != nil {
+		return ProjectStatus{}, err
+	}
 	// den branch zu bestimmenen ist eigentlich deutlich komplizietrer....
 	commits, err := s.gitClient.CommitsAhead(projectDir, upstreamRef(projectDir, project))
 	if err != nil {
@@ -428,12 +474,20 @@ func (s *Service) ProjectCommit(ctx context.Context, workspaceId uuid.UUID, proj
 	if err != nil {
 		return err
 	}
-	slog.Default().Info("commit", "workspaceId", workspaceId, "projectId", projectId)
-	return s.gitClient.Commit(path.Join(workspace.WorkspaceDir(), project.Path), request.Message)
+	dir, _, err := s.worktreeDir(workspace, project, request.Worktree)
+	if err != nil {
+		return err
+	}
+	slog.Default().Info("commit", "workspaceId", workspaceId, "projectId", projectId, "worktree", request.Worktree)
+	return s.gitClient.Commit(dir, request.Message)
 }
 
 func (s *Service) ProjectPush(ctx context.Context, workspaceId uuid.UUID, projectId uuid.UUID, request PushRequest) error {
 	workspace, project, err := s.repo.ProjectByIdForWrite(ctx, workspaceId, projectId)
+	if err != nil {
+		return err
+	}
+	dir, _, err := s.worktreeDir(workspace, project, request.Worktree)
 	if err != nil {
 		return err
 	}
@@ -443,8 +497,8 @@ func (s *Service) ProjectPush(ctx context.Context, workspaceId uuid.UUID, projec
 	}
 	// leerer Branch pusht HEAD (git push -u origin HEAD); nach dem Init ist
 	// HEAD der Work-Branch des Projekts
-	slog.Default().Info("push", "workspaceId", workspaceId, "projectId", projectId, "branch", request.Branch)
-	return s.gitClient.Push(token, path.Join(workspace.WorkspaceDir(), project.Path), request.Branch)
+	slog.Default().Info("push", "workspaceId", workspaceId, "projectId", projectId, "branch", request.Branch, "worktree", request.Worktree)
+	return s.gitClient.Push(token, dir, request.Branch)
 }
 
 func (s *Service) ProjectCommitPush(ctx context.Context, workspaceId uuid.UUID, projectId uuid.UUID, request CommitRequest) error {
@@ -490,9 +544,11 @@ func gitRefExists(dir string, ref string) bool {
 	return cmd.Run() == nil
 }
 
+// isGitRepo akzeptiert .git als Verzeichnis (Haupt-Worktree) und als Datei
+// (gitdir-Verweis in geklinkten Worktrees).
 func isGitRepo(dir string) bool {
-	info, err := os.Stat(path.Join(dir, ".git"))
-	return err == nil && info.IsDir()
+	_, err := os.Stat(path.Join(dir, ".git"))
+	return err == nil
 }
 
 func hasGitChanges(dir string) bool {

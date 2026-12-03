@@ -31,10 +31,11 @@ type Commit struct {
 }
 
 type Worktree struct {
-	Path   string `json:"path"`
-	Commit string `json:"commit"`
-	Branch string `json:"branch,omitempty"`
-	Bare   bool   `json:"bare,omitempty"`
+	Path     string `json:"path"`
+	Relative string `json:"relative,omitempty"`
+	Commit   string `json:"commit"`
+	Branch   string `json:"branch,omitempty"`
+	Bare     bool   `json:"bare,omitempty"`
 }
 
 func NewGit() *Git {
@@ -285,6 +286,9 @@ func (g *Git) Worktrees(dir string) ([]Worktree, error) {
 		switch {
 		case strings.HasPrefix(line, "worktree "):
 			current.Path = strings.TrimSpace(strings.TrimPrefix(line, "worktree "))
+			if rel, err := filepath.Rel(dir, current.Path); err == nil {
+				current.Relative = filepath.ToSlash(rel)
+			}
 		case strings.HasPrefix(line, "HEAD "):
 			current.Commit = strings.TrimSpace(strings.TrimPrefix(line, "HEAD "))
 		case strings.HasPrefix(line, "branch refs/heads/"):
@@ -305,7 +309,9 @@ func currentBranch(dir string) (string, error) {
 	return strings.TrimSpace(string(output)), nil
 }
 
+// isGitRepo akzeptiert .git als Verzeichnis (Haupt-Worktree) und als Datei
+// (gitdir-Verweis in geklinkten Worktrees).
 func isGitRepo(dir string) bool {
-	info, err := os.Stat(path.Join(dir, ".git"))
-	return err == nil && info.IsDir()
+	_, err := os.Stat(path.Join(dir, ".git"))
+	return err == nil
 }

@@ -158,8 +158,10 @@ customElements.define('gw-workspace-project', class extends LitElement {
         this.committing = false;
         this.showCommits = false;
         this.showGit = false;
+        this.gitWorktree = '';
         this.confirmDelete = false;
         this.showDownload = false;
+        this.downloadWorktree = '';
         this.waiting = false;
     }
 
@@ -168,6 +170,7 @@ customElements.define('gw-workspace-project', class extends LitElement {
         this.loadStatus();
         this._closeDownload = () => {
             this.showDownload = false;
+            this.downloadWorktree = '';
         };
         document.addEventListener('click', this._closeDownload);
     }
@@ -219,26 +222,40 @@ customElements.define('gw-workspace-project', class extends LitElement {
                                     : undefined}
                                 </div>` : undefined}
                         </div>` : undefined}
-                    <gw-button small icon="code-branch" @click=${() => this.showGit = true}>Git</gw-button>
+                    <gw-button small icon="code-branch" @click=${() => this.openGit('')}>Git</gw-button>
                     ${!this.readOnly ? html`<gw-button small danger icon="trash" @click=${() => this.confirmDelete = true}>Löschen</gw-button>` : undefined}
                 </div>
             </gw-row-footer>
 
-            ${this.status.worktrees && this.status.worktrees.length > 0 ? html`
+            ${(() => {
+                const additional = (this.status.worktrees || []).filter(w => w.relative && w.relative !== '.');
+                return additional.length > 0 ? html`
                 <div class="worktrees">
                     <div class="worktrees-title">Worktrees</div>
                     <ul class="worktree-list">
-                        ${this.status.worktrees.map(worktree => html`
+                        ${additional.map(worktree => html`
                             <li class="worktree-item">
-                                <span class="worktree-path" title=${worktree.path}>${worktree.path}</span>
+                                <span class="worktree-path" title=${worktree.path}>${worktree.relative}</span>
                                 ${worktree.branch ? html`<gw-badge>${worktree.branch}</gw-badge>` : undefined}
                                 ${worktree.commit ? html`<span class="worktree-commit">${worktree.commit.substring(0, 7)}</span>` : undefined}
+                                <span class="project-actions">
+                                    <span class="download">
+                                        <gw-button small icon="download" @click=${(e) => this.toggleDownload(e, worktree.relative)}>Download&nbsp;<gw-icon name="angle-down"></gw-icon></gw-button>
+                                        ${this.showDownload && this.downloadWorktree === worktree.relative ? html`
+                                            <div class="download-menu">
+                                                <button class="download-item" @click=${() => this.download('zip', worktree.relative)}>Als ZIP herunterladen</button>
+                                                <button class="download-item" @click=${() => this.download('patch', worktree.relative)}>Git-Patch (Commits + Arbeitsstand)</button>
+                                            </div>` : undefined}
+                                    </span>
+                                    <gw-button small icon="code-branch" @click=${() => this.openGit(worktree.relative)}>Git</gw-button>
+                                </span>
                             </li>`)}
                     </ul>
-                </div>` : undefined}
+                </div>` : undefined;
+            })()}
 
             ${this.showGit ? html `<gw-modal>
-                <gw-project-git .workspaceId=${this.workspaceId} .project=${this.project} .commitBranch=${''}
+                <gw-project-git .workspaceId=${this.workspaceId} .project=${this.project} .commitBranch=${''} .worktree=${this.gitWorktree}
                         @gw-project-git::success=${() => {
                             this.loadStatus();
                             this.showGit = false
@@ -259,15 +276,28 @@ customElements.define('gw-workspace-project', class extends LitElement {
         `
     }
 
-    toggleDownload(event) {
+    toggleDownload(event, worktree = '') {
         event.stopPropagation();
-        this.showDownload = !this.showDownload;
+        if (this.showDownload && this.downloadWorktree === worktree) {
+            this.showDownload = false;
+            this.downloadWorktree = '';
+        } else {
+            this.showDownload = true;
+            this.downloadWorktree = worktree;
+        }
     }
 
-    async download(format) {
+    openGit(worktree = '') {
+        this.gitWorktree = worktree;
+        this.showGit = true;
+    }
+
+    async download(format, worktree = '') {
         this.showDownload = false;
+        this.downloadWorktree = '';
+        const worktreeParam = worktree ? `?worktree=${encodeURIComponent(worktree)}` : '';
         await fetchDownload(
-            `/api/workspace/${this.workspaceId}/project/${this.project.id}/download/${format}`,
+            `/api/workspace/${this.workspaceId}/project/${this.project.id}/download/${format}${worktreeParam}`,
             `project.${format}`
         );
     }

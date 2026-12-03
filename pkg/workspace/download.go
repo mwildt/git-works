@@ -40,10 +40,10 @@ func checkProjectDir(workspace *Workspace, project Project) (string, error) {
 	return dir, nil
 }
 
-// ProjectZip schreibt den aktuellen Arbeitsstand des Projekts (ohne .git) als
-// ZIP-Archiv nach w.
-func (s *Service) ProjectZip(ctx context.Context, workspace *Workspace, project Project, w io.Writer) error {
-	dir, err := resolveProjectDir(workspace, project)
+// ProjectZip schreibt den aktuellen Arbeitsstand des Projekts bzw. des
+// angegebenen Worktrees (ohne .git) als ZIP-Archiv nach w.
+func (s *Service) ProjectZip(ctx context.Context, workspace *Workspace, project Project, w io.Writer, worktree string) error {
+	dir, _, err := s.worktreeDir(workspace, project, worktree)
 	if err != nil {
 		return err
 	}
@@ -68,6 +68,10 @@ func writeDirZip(dir string, w io.Writer) error {
 			if info.Name() == ".git" {
 				return filepath.SkipDir
 			}
+			return nil
+		}
+		// in Worktrees ist .git eine Datei (gitdir: ...), die nicht mitgezippt wird
+		if info.Name() == ".git" {
 			return nil
 		}
 		if !info.Mode().IsRegular() {
@@ -105,12 +109,12 @@ func writeDirZip(dir string, w io.Writer) error {
 	return zw.Close()
 }
 
-// ProjectPatch schreibt alle lokalen Aenderungen des Projekts gegen
-// origin/<branch> als git-Patch nach w: die Commits (origin/<branch>..HEAD)
-// als format-patch plus den kompletten Arbeitsstand inklusive untracked
-// files als Diff gegen HEAD.
-func (s *Service) ProjectPatch(ctx context.Context, workspace *Workspace, project Project, w io.Writer) error {
-	dir, err := resolveProjectDir(workspace, project)
+// ProjectPatch schreibt alle lokalen Aenderungen des Projekts bzw. des
+// angegebenen Worktrees gegen origin/<branch> als git-Patch nach w: die
+// Commits (origin/<branch>..HEAD) als format-patch plus den kompletten
+// Arbeitsstand inklusive untracked files als Diff gegen HEAD.
+func (s *Service) ProjectPatch(ctx context.Context, workspace *Workspace, project Project, w io.Writer, worktree string) error {
+	dir, _, err := s.worktreeDir(workspace, project, worktree)
 	if err != nil {
 		return err
 	}

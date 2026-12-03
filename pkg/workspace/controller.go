@@ -31,7 +31,8 @@ type CreateRequest struct {
 }
 
 type CommitRequest struct {
-	Message string `json:"message"`
+	Message  string `json:"message"`
+	Worktree string `json:"worktree,omitempty"`
 }
 
 type Container struct {
@@ -45,7 +46,8 @@ type Container struct {
 }
 
 type PushRequest struct {
-	Branch string `json:"branch"`
+	Branch   string `json:"branch"`
+	Worktree string `json:"worktree,omitempty"`
 }
 
 func NewController(repo *Repository, service *Service, sessionManager *auth.Manager, workspaceView *UserWorkspacesView) (*Controller, error) {
@@ -294,7 +296,7 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			return
 		}
 
-		status, err := service.ProjectStatus(request.Context(), workspace, project)
+		status, err := service.ProjectStatus(request.Context(), workspace, project, request.URL.Query().Get("worktree"))
 		if err != nil {
 			sendError(writer, err)
 			return
@@ -401,11 +403,18 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			sendErrorMessage(writer, http.StatusBadRequest, "invalid field: format (zip|patch)")
 			return
 		}
+		worktree := request.URL.Query().Get("worktree")
 
 		workspace, project, err := ctrl.repo.ProjectById(request.Context(), workspaceId, projectId)
 		if err != nil {
 			sendError(writer, err)
 			return
+		}
+
+		ext := "." + format
+		downloadName := projectDownloadName(project, ext)
+		if worktree != "" && worktree != "." {
+			downloadName = strings.TrimSuffix(downloadName, ext) + "-" + sanitizeFilename(service.WorktreeLabel(workspace, project, worktree)) + ext
 		}
 
 		switch format {
@@ -415,14 +424,14 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 				return
 			}
 			writer.Header().Set("Content-Type", "application/zip")
-			writer.Header().Set("Content-Disposition", contentDisposition(projectDownloadName(project, ".zip")))
+			writer.Header().Set("Content-Disposition", contentDisposition(downloadName))
 			writer.WriteHeader(http.StatusOK)
-			if err := service.ProjectZip(request.Context(), workspace, project, writer); err != nil {
-				slog.Default().Error("failed to stream project zip", "projectId", projectId, "error", err)
+			if err := service.ProjectZip(request.Context(), workspace, project, writer, worktree); err != nil {
+				slog.Default().Error("failed to stream project zip", "projectId", projectId, "worktree", worktree, "error", err)
 			}
 		case "patch":
 			var buf bytes.Buffer
-			if err := service.ProjectPatch(request.Context(), workspace, project, &buf); err != nil {
+			if err := service.ProjectPatch(request.Context(), workspace, project, &buf, worktree); err != nil {
 				sendError(writer, err)
 				return
 			}
@@ -431,7 +440,7 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 				return
 			}
 			writer.Header().Set("Content-Type", "text/plain; charset=utf-8")
-			writer.Header().Set("Content-Disposition", contentDisposition(projectDownloadName(project, ".patch")))
+			writer.Header().Set("Content-Disposition", contentDisposition(downloadName))
 			writer.WriteHeader(http.StatusOK)
 			_, _ = writer.Write(buf.Bytes())
 		}

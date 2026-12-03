@@ -9,6 +9,7 @@ customElements.define('gw-project-git', class extends LitElement {
         project: { },
         status: { },
         workspaceId: {},
+        worktree: {},
         committing: { },
         commitMessage: { },
         commitBranch: {},
@@ -57,6 +58,7 @@ customElements.define('gw-project-git', class extends LitElement {
         super();
         this.project = null;
         this.status = undefined
+        this.worktree = '';
         this.commitMessage = '';
         this.commitBranch = '';
         this.error = null;
@@ -141,7 +143,8 @@ customElements.define('gw-project-git', class extends LitElement {
         if (!this.project) {
             return
         }
-        const response = await fetch(`/api/workspace/${this.workspaceId}/project/${this.project.id}/status`);
+        const worktreeParam = this.worktree ? `?worktree=${encodeURIComponent(this.worktree)}` : '';
+        const response = await fetch(`/api/workspace/${this.workspaceId}/project/${this.project.id}/status${worktreeParam}`);
         if (!response.ok) {
             alert('Status fehlgeschlagen')
             throw new Error(`HTTP ${response.status}`);
@@ -166,7 +169,8 @@ customElements.define('gw-project-git', class extends LitElement {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     message: this.commitMessage,
-                    branch: this.commitBranch
+                    branch: this.commitBranch,
+                    worktree: this.worktree || undefined
                 })
             });
             if (!response.ok) {
@@ -186,7 +190,8 @@ customElements.define('gw-project-git', class extends LitElement {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    branch: this.commitBranch
+                    branch: this.commitBranch,
+                    worktree: this.worktree || undefined
                 })
             });
 
