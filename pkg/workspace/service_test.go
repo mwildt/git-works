@@ -5,6 +5,25 @@ import (
 	"time"
 )
 
+func TestRelPathWithin(t *testing.T) {
+	base := "/data/ws-id/workspace"
+	cases := []struct {
+		target string
+		want   string
+	}{
+		{"/data/ws-id/workspace", "."},
+		{"/data/ws-id/workspace/proj", "proj"},
+		{"/data/ws-id/workspace/proj/sub", "proj/sub"},
+		{"/data/ws-id/other", "/data/ws-id/other"},
+		{"/workspace/ohrenpirat1/test-wt-01", "/workspace/ohrenpirat1/test-wt-01"},
+	}
+	for _, c := range cases {
+		if got := relPathWithin(base, c.target); got != c.want {
+			t.Errorf("relPathWithin(%q, %q) = %q, want %q", base, c.target, got, c.want)
+		}
+	}
+}
+
 func TestWithIdleTimeout(t *testing.T) {
 	t.Setenv("WORKLOAD_IDLE_TIMEOUT", "90m")
 

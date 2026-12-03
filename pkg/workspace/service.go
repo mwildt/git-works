@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"strings"
 	"time"
 	"uuid"
@@ -97,6 +98,10 @@ func (s *Service) ProjectStatus(_ context.Context, workspace *Workspace, project
 	if err != nil {
 		slog.Default().Warn("unable to list worktrees", "error", err)
 		worktrees = []git.Worktree{}
+	}
+	base := workspace.WorkspaceDir()
+	for i := range worktrees {
+		worktrees[i].RelPath = relPathWithin(base, worktrees[i].Path)
 	}
 	return ProjectStatus{
 		ProjectId:     project.Id,
@@ -378,6 +383,16 @@ func gitRefExists(dir string, ref string) bool {
 	}
 	cmd := exec.Command("git", "-C", dir, "rev-parse", "--verify", "--quiet", ref)
 	return cmd.Run() == nil
+}
+
+// relPathWithin liefert target relativ zu base; liegt target ausserhalb von
+// base, bleibt der absolute Pfad erhalten.
+func relPathWithin(base string, target string) string {
+	rel, err := filepath.Rel(base, target)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return target
+	}
+	return rel
 }
 
 func isGitRepo(dir string) bool {
