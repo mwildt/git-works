@@ -23,6 +23,7 @@ type (
 		Flavour   string
 		Projects  []Project
 		Workloads []Workload
+		Readers   []string
 		Created   time.Time
 		events    []DomainEvent
 		deleted   bool
@@ -87,6 +88,7 @@ func NewWorkspace(owner string, name string, flavour string) *Workspace {
 		Created:   time.Now(),
 		Projects:  []Project{},
 		Workloads: []Workload{},
+		Readers:   []string{},
 		events: []DomainEvent{
 			&WorkspaceCreated{
 				Id:      id,
@@ -231,6 +233,59 @@ func (workspace *Workspace) HasOwner(owner string) bool {
 	return workspace.Owner == owner
 }
 
+// HasReader prueft, ob der User Lesezugriff (read-only) auf den Workspace hat.
+func (workspace *Workspace) HasReader(username string) bool {
+	for _, reader := range workspace.Readers {
+		if reader == username {
+			return true
+		}
+	}
+	return false
+}
+
+// HasAccess prueft, ob der User den Workspace sehen darf (Owner oder Reader).
+func (workspace *Workspace) HasAccess(username string) bool {
+	return workspace.HasOwner(username) || workspace.HasReader(username)
+}
+
+// AddReader gewaehrt einem User Lesezugriff (read-only) auf den Workspace.
+func (workspace *Workspace) AddReader(username string) error {
+	username = strings.TrimSpace(username)
+	if username == "" {
+		return fmt.Errorf("username is required")
+	}
+	if workspace.HasOwner(username) {
+		return fmt.Errorf("owner already has full access")
+	}
+	if workspace.HasReader(username) {
+		return fmt.Errorf("user already has read access")
+	}
+	event := &WorkspaceReaderAdded{
+		WorkspaceId: workspace.Id,
+		Username:    username,
+		Name:        workspace.Name,
+		Owner:       workspace.Owner,
+	}
+	workspace.apply(event)
+	workspace.events = append(workspace.events, event)
+	return nil
+}
+
+// RemoveReader entzieht einem User den Lesezugriff. Liefert false, wenn der
+// User kein Reader war.
+func (workspace *Workspace) RemoveReader(username string) bool {
+	if !workspace.HasReader(username) {
+		return false
+	}
+	event := &WorkspaceReaderRemoved{
+		WorkspaceId: workspace.Id,
+		Username:    username,
+	}
+	workspace.apply(event)
+	workspace.events = append(workspace.events, event)
+	return true
+}
+
 func (workspace *Workspace) apply(event DomainEvent) {
 	switch e := event.(type) {
 	case *WorkspaceCreated:
@@ -332,6 +387,20 @@ func (workspace *Workspace) apply(event DomainEvent) {
 
 	case *WorkspaceDeleted:
 		workspace.deleted = true
+
+	case *WorkspaceReaderAdded:
+		if !workspace.HasReader(e.Username) {
+			workspace.Readers = append(workspace.Readers, e.Username)
+		}
+
+	case *WorkspaceReaderRemoved:
+		readers := make([]string, 0, len(workspace.Readers))
+		for _, reader := range workspace.Readers {
+			if reader != e.Username {
+				readers = append(readers, reader)
+			}
+		}
+		workspace.Readers = readers
 	}
 }
 

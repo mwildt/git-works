@@ -39,6 +39,8 @@ func NewRepository(file string, dispatcher *events.Dispatcher) (*Repository, err
 		SSHWorkloadEventTypeDeleted:      func() events.DomainEvent { return &SSHWorkloadDeleted{} },
 		VscodeWorkloadEventTypeCreated:   func() events.DomainEvent { return &VscodeWorkloadCreated{} },
 		VscodeWorkloadEventTypeDeleted:   func() events.DomainEvent { return &VscodeWorkloadDeleted{} },
+		ReaderEventTypeAdded:             func() events.DomainEvent { return &WorkspaceReaderAdded{} },
+		ReaderEventTypeRemoved:           func() events.DomainEvent { return &WorkspaceReaderRemoved{} },
 	}
 	for eventType, factory := range eventTypes {
 		if err := store.RegisterEventType(eventType, factory); err != nil {
@@ -56,7 +58,11 @@ func (repo *Repository) Replay() error {
 	return repo.store.Replay()
 }
 
-func (repo *Repository) LoadById(ctx context.Context, aggregateId uuid.UUID) (*Workspace, error) {
+// load laedt den Workspace und prueft den Zugriff des Users im Context.
+// Ohne User im Context (z.B. internes Replay) wird der Zugriff gewaehrt.
+// requireOwner=true erlaubt nur dem Owner den Zugriff (Schreibzugriff);
+// Lesezugriff (Owner oder Reader) genuegt sonst.
+func (repo *Repository) load(ctx context.Context, aggregateId uuid.UUID, requireOwner bool) (*Workspace, error) {
 	aggregate, err := repo.store.Load(ctx, AggregateType, aggregateId)
 	if err != nil {
 		if errors.Is(err, eventsource.ErrNotFound) {
@@ -68,10 +74,35 @@ func (repo *Repository) LoadById(ctx context.Context, aggregateId uuid.UUID) (*W
 	if !ok {
 		return nil, fmt.Errorf("unexpected aggregate type %T", aggregate)
 	}
-	if owner, ok := auth.Owner(ctx); ok && !workspace.HasOwner(owner) {
+	owner, ok := auth.Owner(ctx)
+	if !ok {
+		return workspace, nil
+	}
+	if requireOwner {
+		if !workspace.HasOwner(owner) {
+			if workspace.HasReader(owner) {
+				return nil, Forbidden
+			}
+			return nil, NotFound
+		}
+		return workspace, nil
+	}
+	if !workspace.HasAccess(owner) {
 		return nil, NotFound
 	}
 	return workspace, nil
+}
+
+// LoadById laedt einen Workspace, auf den der aktuelle User Lesezugriff hat
+// (Owner oder Reader).
+func (repo *Repository) LoadById(ctx context.Context, aggregateId uuid.UUID) (*Workspace, error) {
+	return repo.load(ctx, aggregateId, false)
+}
+
+// LoadByIdForWrite laedt einen Workspace nur, wenn der aktuelle User der
+// Owner ist. Reader erhalten Forbidden, fremde User NotFound.
+func (repo *Repository) LoadByIdForWrite(ctx context.Context, aggregateId uuid.UUID) (*Workspace, error) {
+	return repo.load(ctx, aggregateId, true)
 }
 
 func (repo *Repository) Save(ctx context.Context, workspace *Workspace) error {
@@ -109,8 +140,12 @@ func (repo *Repository) DispatchRuntimeEvent(ctx context.Context, aggregateId uu
 	return repo.store.Dispatch(ctx, AggregateType, aggregateId, event)
 }
 
-func (repo *Repository) ProjectById(ctx context.Context, workspaceId uuid.UUID, pid uuid.UUID) (_ *Workspace, _ Project, err error) {
-	if workspace, err := repo.LoadById(ctx, workspaceId); err != nil {
+func (repo *Repository) projectById(ctx context.Context, workspaceId uuid.UUID, pid uuid.UUID, requireOwner bool) (_ *Workspace, _ Project, err error) {
+	load := repo.LoadById
+	if requireOwner {
+		load = repo.LoadByIdForWrite
+	}
+	if workspace, err := load(ctx, workspaceId); err != nil {
 		return nil, Project{}, err
 	} else if project, ok := workspace.ProjectById(pid); !ok {
 		return nil, Project{}, NotFound
@@ -119,8 +154,22 @@ func (repo *Repository) ProjectById(ctx context.Context, workspaceId uuid.UUID, 
 	}
 }
 
-func (repo *Repository) WorkloadById(ctx context.Context, workspaceId uuid.UUID, pid uuid.UUID) (_ *Workspace, _ Workload, err error) {
-	if workspace, err := repo.LoadById(ctx, workspaceId); err != nil {
+// ProjectById laedt Projekt und Workspace mit Lesezugriff (Owner oder Reader).
+func (repo *Repository) ProjectById(ctx context.Context, workspaceId uuid.UUID, pid uuid.UUID) (_ *Workspace, _ Project, err error) {
+	return repo.projectById(ctx, workspaceId, pid, false)
+}
+
+// ProjectByIdForWrite laedt Projekt und Workspace nur fuer den Owner.
+func (repo *Repository) ProjectByIdForWrite(ctx context.Context, workspaceId uuid.UUID, pid uuid.UUID) (_ *Workspace, _ Project, err error) {
+	return repo.projectById(ctx, workspaceId, pid, true)
+}
+
+func (repo *Repository) workloadById(ctx context.Context, workspaceId uuid.UUID, pid uuid.UUID, requireOwner bool) (_ *Workspace, _ Workload, err error) {
+	load := repo.LoadById
+	if requireOwner {
+		load = repo.LoadByIdForWrite
+	}
+	if workspace, err := load(ctx, workspaceId); err != nil {
 		return nil, Workload{}, err
 	} else if workload, ok := workspace.WorkloadById(pid); !ok {
 		return nil, Workload{}, NotFound
@@ -129,14 +178,22 @@ func (repo *Repository) WorkloadById(ctx context.Context, workspaceId uuid.UUID,
 	}
 }
 
+// WorkloadById laedt Workload und Workspace mit Lesezugriff (Owner oder Reader).
+func (repo *Repository) WorkloadById(ctx context.Context, workspaceId uuid.UUID, pid uuid.UUID) (_ *Workspace, _ Workload, err error) {
+	return repo.workloadById(ctx, workspaceId, pid, false)
+}
+
+// WorkloadByIdForWrite laedt Workload und Workspace nur fuer den Owner.
+func (repo *Repository) WorkloadByIdForWrite(ctx context.Context, workspaceId uuid.UUID, pid uuid.UUID) (_ *Workspace, _ Workload, err error) {
+	return repo.workloadById(ctx, workspaceId, pid, true)
+}
+
 func (repo *Repository) byId(ctx context.Context, workspaceId uuid.UUID) (workspace Workspace, err error) {
-	if owner, ok := auth.Owner(ctx); !ok {
+	if _, ok := auth.Owner(ctx); !ok {
 		return Workspace{}, Forbidden
-	} else if workspace, err := repo.LoadById(ctx, workspaceId); err != nil {
-		return Workspace{}, NotFound
-	} else if workspace.Owner != owner {
-		return Workspace{}, NotFound
+	} else if loaded, err := repo.LoadByIdForWrite(ctx, workspaceId); err != nil {
+		return Workspace{}, err
 	} else {
-		return *workspace, nil
+		return *loaded, nil
 	}
 }

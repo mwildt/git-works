@@ -42,6 +42,8 @@ func setupRemoteAndClone(t *testing.T) (origin string, work string) {
 
 	work = filepath.Join(base, "work")
 	runGit(t, base, "clone", origin, work)
+	runGit(t, work, "config", "user.email", "test@example.com")
+	runGit(t, work, "config", "user.name", "test")
 	return origin, work
 }
 
@@ -114,6 +116,64 @@ func TestWorktreesListsMainAndLinkedWorktree(t *testing.T) {
 	}
 	if linkedEntry.Branch != "feature" {
 		t.Fatalf("expected branch feature for linked worktree, got %q", linkedEntry.Branch)
+	}
+}
+
+// TestWorktreesRelativeWithRelativeDir stellt sicher, dass Relative auch gesetzt
+// wird, wenn Worktrees() mit einem relativen dir aufgerufen wird (z.B.
+// DATA_DIR=./data): git worktree list liefert absolute Pfade, filepath.Rel darf
+// daran nicht scheitern.
+func TestWorktreesRelativeWithRelativeDir(t *testing.T) {
+	base := t.TempDir()
+	repo := filepath.Join(base, "repo")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repo, "init", "-b", "main", ".")
+	runGit(t, repo, "config", "user.email", "test@example.com")
+	runGit(t, repo, "config", "user.name", "test")
+	if err := os.WriteFile(filepath.Join(repo, "a.txt"), []byte("a"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repo, "add", ".")
+	runGit(t, repo, "commit", "-m", "init")
+	runGit(t, repo, "worktree", "add", "-b", "feature", filepath.Join(base, "linked"))
+
+	// ins base-Verzeichnis wechseln und mit relativem Pfad aufrufen
+	oldWd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(base); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(oldWd)
+
+	worktrees, err := NewGit().Worktrees("repo")
+	if err != nil {
+		t.Fatalf("Worktrees with relative dir failed: %s", err)
+	}
+	if len(worktrees) != 2 {
+		t.Fatalf("expected 2 worktrees, got %d", len(worktrees))
+	}
+	for _, wt := range worktrees {
+		if wt.Relative == "" {
+			t.Errorf("Relative must be set for %q (branch %q), got empty", wt.Path, wt.Branch)
+		}
+	}
+	var main, linked *Worktree
+	for i := range worktrees {
+		if worktrees[i].Branch == "main" {
+			main = &worktrees[i]
+		} else {
+			linked = &worktrees[i]
+		}
+	}
+	if main == nil || main.Relative != "." {
+		t.Errorf("main worktree Relative should be \".\", got %+v", main)
+	}
+	if linked == nil || linked.Relative != "../linked" {
+		t.Errorf("linked worktree Relative should be \"../linked\", got %+v", linked)
 	}
 }
 

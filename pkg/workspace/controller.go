@@ -31,7 +31,8 @@ type CreateRequest struct {
 }
 
 type CommitRequest struct {
-	Message string `json:"message"`
+	Message  string `json:"message"`
+	Worktree string `json:"worktree,omitempty"`
 }
 
 type Container struct {
@@ -45,7 +46,8 @@ type Container struct {
 }
 
 type PushRequest struct {
-	Branch string `json:"branch"`
+	Branch   string `json:"branch"`
+	Worktree string `json:"worktree,omitempty"`
 }
 
 func NewController(repo *Repository, service *Service, sessionManager *auth.Manager, workspaceView *UserWorkspacesView) (*Controller, error) {
@@ -147,6 +149,30 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 		sendJson(w, http.StatusCreated, ToWorkspaceResponse(workspace))
 	})))
 
+	// Fork: neuen Workspace anlegen und Projekte + Workspace-Dateien des
+	// Quell-Workspaces kopieren. Lesezugriff auf den Quell-Workspace genuegt.
+	api.HandleFunc("POST /api/workspace/{workspaceId}/fork", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		workspaceId, err := uuid.Parse(r.PathValue("workspaceId"))
+		if err != nil {
+			slog.Default().Warn("invalid ws id")
+			sendErrorMessage(w, http.StatusBadRequest, "invalid workspace id")
+			return
+		}
+		var request CreateRequest
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil && !errors.Is(err, io.EOF) {
+			http.Error(w, "invalid JSON", http.StatusBadRequest)
+			return
+		}
+		workspace, err := service.Fork(r.Context(), workspaceId, request)
+		if err != nil {
+			sendError(w, err)
+			return
+		}
+		response := ToWorkspaceResponse(workspace)
+		response.Access = AccessOwner
+		sendJson(w, http.StatusCreated, response)
+	})))
+
 	api.HandleFunc("GET /api/workspace/{workspaceId}", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		workspaceId, err := uuid.Parse(r.PathValue("workspaceId"))
 		if err != nil {
@@ -161,7 +187,15 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			sendError(w, err)
 			return
 		}
-		sendJson(w, http.StatusOK, ToWorkspaceResponse(workspace))
+		response := ToWorkspaceResponse(workspace)
+		if owner, ok := auth.Owner(r.Context()); ok {
+			if workspace.HasOwner(owner) {
+				response.Access = AccessOwner
+			} else {
+				response.Access = AccessRead
+			}
+		}
+		sendJson(w, http.StatusOK, response)
 	})))
 
 	api.HandleFunc("DELETE /api/workspace/{workspaceId}", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -204,7 +238,7 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			return
 		}
 
-		workspace, err := ctrl.repo.LoadById(request.Context(), workspaceId)
+		workspace, err := ctrl.repo.LoadByIdForWrite(request.Context(), workspaceId)
 		if err != nil {
 			slog.Default().Warn("workspace not found")
 			sendError(writer, err)
@@ -262,7 +296,7 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			return
 		}
 
-		status, err := service.ProjectStatus(request.Context(), workspace, project)
+		status, err := service.ProjectStatus(request.Context(), workspace, project, request.URL.Query().Get("worktree"))
 		if err != nil {
 			sendError(writer, err)
 			return
@@ -284,7 +318,7 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			return
 		}
 
-		workspace, project, err := ctrl.repo.ProjectById(request.Context(), workspaceId, projectId)
+		workspace, project, err := ctrl.repo.ProjectByIdForWrite(request.Context(), workspaceId, projectId)
 		if err != nil {
 			sendError(writer, err)
 			return
@@ -369,11 +403,18 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			sendErrorMessage(writer, http.StatusBadRequest, "invalid field: format (zip|patch)")
 			return
 		}
+		worktree := request.URL.Query().Get("worktree")
 
 		workspace, project, err := ctrl.repo.ProjectById(request.Context(), workspaceId, projectId)
 		if err != nil {
 			sendError(writer, err)
 			return
+		}
+
+		ext := "." + format
+		downloadName := projectDownloadName(project, ext)
+		if worktree != "" && worktree != "." {
+			downloadName = strings.TrimSuffix(downloadName, ext) + "-" + sanitizeFilename(service.WorktreeLabel(workspace, project, worktree)) + ext
 		}
 
 		switch format {
@@ -383,14 +424,14 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 				return
 			}
 			writer.Header().Set("Content-Type", "application/zip")
-			writer.Header().Set("Content-Disposition", contentDisposition(projectDownloadName(project, ".zip")))
+			writer.Header().Set("Content-Disposition", contentDisposition(downloadName))
 			writer.WriteHeader(http.StatusOK)
-			if err := service.ProjectZip(request.Context(), workspace, project, writer); err != nil {
-				slog.Default().Error("failed to stream project zip", "projectId", projectId, "error", err)
+			if err := service.ProjectZip(request.Context(), workspace, project, writer, worktree); err != nil {
+				slog.Default().Error("failed to stream project zip", "projectId", projectId, "worktree", worktree, "error", err)
 			}
 		case "patch":
 			var buf bytes.Buffer
-			if err := service.ProjectPatch(request.Context(), workspace, project, &buf); err != nil {
+			if err := service.ProjectPatch(request.Context(), workspace, project, &buf, worktree); err != nil {
 				sendError(writer, err)
 				return
 			}
@@ -399,7 +440,7 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 				return
 			}
 			writer.Header().Set("Content-Type", "text/plain; charset=utf-8")
-			writer.Header().Set("Content-Disposition", contentDisposition(projectDownloadName(project, ".patch")))
+			writer.Header().Set("Content-Disposition", contentDisposition(downloadName))
 			writer.WriteHeader(http.StatusOK)
 			_, _ = writer.Write(buf.Bytes())
 		}
@@ -473,7 +514,7 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			http.Error(writer, "invalid workloadId", http.StatusBadRequest)
 			return
 		}
-		workspace, workload, err := ctrl.repo.WorkloadById(request.Context(), workspaceId, workloadId)
+		workspace, workload, err := ctrl.repo.WorkloadByIdForWrite(request.Context(), workspaceId, workloadId)
 		if err != nil {
 			sendError(writer, err)
 			return
@@ -498,7 +539,7 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			http.Error(writer, "invalid workloadId", http.StatusBadRequest)
 			return
 		}
-		workspace, workload, err := ctrl.repo.WorkloadById(request.Context(), workspaceId, workloadId)
+		workspace, workload, err := ctrl.repo.WorkloadByIdForWrite(request.Context(), workspaceId, workloadId)
 		if err != nil {
 			sendError(writer, err)
 			return
@@ -523,7 +564,7 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			http.Error(writer, "invalid workloadId", http.StatusBadRequest)
 			return
 		}
-		_, workload, err := ctrl.repo.WorkloadById(request.Context(), workspaceId, workloadId)
+		_, workload, err := ctrl.repo.WorkloadByIdForWrite(request.Context(), workspaceId, workloadId)
 		if err != nil {
 			sendError(writer, err)
 			return
@@ -559,7 +600,7 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			http.Error(writer, "invalid JSON", http.StatusBadRequest)
 			return
 		}
-		workspace, workload, err := ctrl.repo.WorkloadById(request.Context(), workspaceId, workloadId)
+		workspace, workload, err := ctrl.repo.WorkloadByIdForWrite(request.Context(), workspaceId, workloadId)
 		if err != nil {
 			sendError(writer, err)
 			return
@@ -600,7 +641,7 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			return
 		}
 
-		workspace, err := ctrl.repo.LoadById(request.Context(), workspaceId)
+		workspace, err := ctrl.repo.LoadByIdForWrite(request.Context(), workspaceId)
 		if err != nil {
 			sendError(writer, err)
 			return
@@ -654,6 +695,57 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 		})
 	})))
 
+	// Leser-Verwaltung: Liste der User mit Lesezugriff (read-only) am Workspace.
+	api.HandleFunc("GET /api/workspace/{workspaceId}/readers", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		workspaceId, err := uuid.Parse(r.PathValue("workspaceId"))
+		if err != nil {
+			sendErrorMessage(w, http.StatusBadRequest, "invalid workspace id")
+			return
+		}
+		workspace, err := ctrl.repo.LoadById(r.Context(), workspaceId)
+		if err != nil {
+			sendError(w, err)
+			return
+		}
+		sendJson(w, http.StatusOK, ReadersResponse{Readers: workspace.Readers})
+	})))
+
+	// User Lesezugriff (read-only) gewaehren. Nur der Owner darf pflegen.
+	api.HandleFunc("POST /api/workspace/{workspaceId}/reader", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		workspaceId, err := uuid.Parse(r.PathValue("workspaceId"))
+		if err != nil {
+			sendErrorMessage(w, http.StatusBadRequest, "invalid workspace id")
+			return
+		}
+		var request struct {
+			Username string `json:"username"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil && !errors.Is(err, io.EOF) {
+			http.Error(w, "invalid JSON", http.StatusBadRequest)
+			return
+		}
+		if err := service.AddReader(r.Context(), workspaceId, request.Username); err != nil {
+			sendError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+	})))
+
+	// User Lesezugriff entziehen. Nur der Owner darf pflegen.
+	api.HandleFunc("DELETE /api/workspace/{workspaceId}/reader/{username}", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		workspaceId, err := uuid.Parse(r.PathValue("workspaceId"))
+		if err != nil {
+			sendErrorMessage(w, http.StatusBadRequest, "invalid workspace id")
+			return
+		}
+		username := r.PathValue("username")
+		if err := service.RemoveReader(r.Context(), workspaceId, username); err != nil {
+			sendError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusAccepted)
+	})))
+
 	return nil
 }
 
@@ -704,11 +796,17 @@ type ProjectResponse struct {
 	Status     string    `json:"status,omitempty"`
 }
 
+type ReadersResponse struct {
+	Readers []string `json:"readers"`
+}
+
 type WorkspaceResponse struct {
 	Id        uuid.UUID          `json:"id"`
 	Owner     string             `json:"owner"`
 	Name      string             `json:"name"`
 	Created   string             `json:"created"`
+	Access    string             `json:"access,omitempty"`
+	Readers   []string           `json:"readers,omitempty"`
 	Projects  []ProjectResponse  `json:"projects"`
 	Workloads []WorkloadResponse `json:"workloads"`
 }
@@ -719,6 +817,7 @@ func ToWorkspaceResponse(workspace *Workspace) WorkspaceResponse {
 		Name:      workspace.Name,
 		Owner:     workspace.Owner,
 		Created:   workspace.Created.Format(time.RFC3339),
+		Readers:   workspace.Readers,
 		Projects:  make([]ProjectResponse, 0),
 		Workloads: make([]WorkloadResponse, 0),
 	}

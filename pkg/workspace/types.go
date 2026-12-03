@@ -26,6 +26,8 @@ type (
 	VscodeWorkloadDeleted   = domain.VscodeWorkloadDeleted
 	WorkloadStarted         = domain.WorkloadStarted
 	WorkloadStopped         = domain.WorkloadStopped
+	WorkspaceReaderAdded    = domain.WorkspaceReaderAdded
+	WorkspaceReaderRemoved  = domain.WorkspaceReaderRemoved
 )
 
 const (
@@ -46,4 +48,6 @@ const (
 	VscodeWorkloadEventTypeDeleted   = domain.VscodeWorkloadEventTypeDeleted
 	WorkloadEventTypeStarted         = domain.WorkloadEventTypeStarted
 	WorkloadEventTypeStopped         = domain.WorkloadEventTypeStopped
+	ReaderEventTypeAdded             = domain.ReaderEventTypeAdded
+	ReaderEventTypeRemoved           = domain.ReaderEventTypeRemoved
 )

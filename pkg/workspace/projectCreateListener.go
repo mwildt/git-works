@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"log/slog"
+	"path"
 	"uuid"
 
 	"gtihub.com/mwildt/git-works/pkg/auth"
@@ -54,6 +55,17 @@ func (l *ProjectCreateListener) initialize(ctx context.Context, workspaceId uuid
 		return
 	}
 	if project.Status != ProjectStatusInitializing {
+		return
+	}
+	// Beim Fork liegen die Projekt-Dateien bereits auf Platte: nicht erneut
+	// clonen, sondern direkt als initialisiert markieren.
+	if isGitRepo(path.Join(workspace.WorkspaceDir(), project.Path)) {
+		if !workspace.ProjectInitializedById(project.Id) {
+			return
+		}
+		if err := l.repo.Save(ctx, workspace); err != nil {
+			slog.Default().Error("unable to save project initialized", "workspaceId", workspaceId, "projectId", projectId, "error", err)
+		}
 		return
 	}
 	token, err := l.tokenProvider.TokenFor(ctx)

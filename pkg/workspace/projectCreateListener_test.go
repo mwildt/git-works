@@ -92,7 +92,7 @@ func TestProjectCreateListenerInitializesProject(t *testing.T) {
 	sessionManager.PutValue(session.Id, gitlab.TokenKey, gitlab.Token{Value: "test-token", TokenType: "PRIVATE-TOKEN"})
 	ctx := auth.WithSession(context.Background(), session)
 
-	service := NewService(repo, gitClient, tokenProvider, nil, nil)
+	service := NewService(repo, nil, gitClient, tokenProvider, nil, nil)
 	ws, err := service.Create(ctx, CreateRequest{Name: "test"})
 	if err != nil {
 		t.Fatalf("Error creating workspace: %s", err)

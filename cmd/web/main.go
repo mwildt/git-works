@@ -26,6 +26,7 @@ import (
 	"gtihub.com/mwildt/git-works/pkg/gitlab"
 	"gtihub.com/mwildt/git-works/pkg/misc"
 	"gtihub.com/mwildt/git-works/pkg/runtime"
+	"gtihub.com/mwildt/git-works/pkg/user"
 	workspaces "gtihub.com/mwildt/git-works/pkg/workspace"
 	"gtihub.com/mwildt/git-works/pkg/workspace/opencode"
 	"gtihub.com/mwildt/git-works/pkg/workspace/vscode"
@@ -176,6 +177,11 @@ func main() {
 			log.Fatal(err)
 		}
 
+		userRepo, err := user.NewRepository(workspaceRepo.Store())
+		if err != nil {
+			log.Fatal(err)
+		}
+
 		workspaceView := workspaces.NewUserWorkspacesView()
 		dispatcher.RegisterFunc(workspaceView.Handle)
 
@@ -185,7 +191,7 @@ func main() {
 		projectCreateListener := workspaces.NewProjectCreateListener(workspaceRepo, gitClient, tokenProvider)
 		dispatcher.RegisterFunc(projectCreateListener.Handle)
 
-		workspaceService = workspaces.NewService(workspaceRepo, gitClient, tokenProvider, opencodeService, vscodeService)
+		workspaceService = workspaces.NewService(workspaceRepo, userRepo, gitClient, tokenProvider, opencodeService, vscodeService)
 
 		if workspaceController, err := workspaces.NewController(workspaceRepo, workspaceService, sessionManager, workspaceView); err != nil {
 			log.Fatal(err)

@@ -113,6 +113,7 @@ Hinweis: Der `Containerfile` setzt zusätzlich `PORT`, `WORKSPACE_BASE_DIR` und 
 | `GET /api/user` | Aktueller Benutzer |
 | `GET /api/gitlab/project` | GitLab-Projekte suchen |
 | `GET /api/gitlab/project/{projectid}/branches` | Branches eines Projekts |
+| `GET /api/gitlab/user` | GitLab-Nutzer suchen (`?search=...`) – Typeahead beim Einladen lesender Nutzer |
 | `GET /` | Web-UI (statisch aus `static/git-works`) |
 | `GET /static/*` | Statische Assets |
 

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"strings"
 	"time"
 	"uuid"
@@ -15,6 +16,7 @@ import (
 	"gtihub.com/mwildt/git-works/pkg/engine"
 	"gtihub.com/mwildt/git-works/pkg/git"
 	"gtihub.com/mwildt/git-works/pkg/gitlab"
+	"gtihub.com/mwildt/git-works/pkg/user"
 	"gtihub.com/mwildt/git-works/pkg/workspace/domain"
 	"gtihub.com/mwildt/git-works/pkg/workspace/opencode"
 	"gtihub.com/mwildt/git-works/pkg/workspace/vscode"
@@ -32,6 +34,7 @@ type ProjectStatus struct {
 
 type Service struct {
 	repo            *Repository
+	userRepo        *user.Repository
 	gitClient       *git.Git
 	tokenProvider   *gitlab.TokenProvider
 	opencodeService *opencode.Service
@@ -48,6 +51,7 @@ type WorkloadState struct {
 
 func NewService(
 	repo *Repository,
+	userRepo *user.Repository,
 	gitClient *git.Git,
 	tokenProvider *gitlab.TokenProvider,
 	opencodeService *opencode.Service,
@@ -55,6 +59,7 @@ func NewService(
 ) *Service {
 	return &Service{
 		repo:            repo,
+		userRepo:        userRepo,
 		gitClient:       gitClient,
 		tokenProvider:   tokenProvider,
 		opencodeService: opencodeService,
@@ -85,8 +90,105 @@ func (s *Service) Create(ctx context.Context, request CreateRequest) (*Workspace
 	return workspace, nil
 }
 
-func (s *Service) ProjectStatus(_ context.Context, workspace *Workspace, project Project) (ProjectStatus, error) {
-	projectDir := path.Join(workspace.WorkspaceDir(), project.Path)
+// Fork legt einen neuen Workspace des aktuellen Users an und kopiert die
+// Projekte des Quell-Workspaces (als Events) sowie die Workspace-Dateien auf
+// Platte in den neuen Workspace. Lesezugriff auf den Quell-Workspace genuegt.
+func (s *Service) Fork(ctx context.Context, sourceId uuid.UUID, request CreateRequest) (*Workspace, error) {
+	owner, ok := auth.Owner(ctx)
+	if !ok {
+		return nil, Forbidden
+	}
+
+	source, err := s.repo.LoadById(ctx, sourceId)
+	if err != nil {
+		return nil, err
+	}
+
+	flavour := request.Flavour
+	if flavour == "" {
+		flavour = source.Flavour
+	}
+	flavour, err = opencode.NormalizeFlavour(flavour)
+	if err != nil {
+		return nil, err
+	}
+
+	name := request.Name
+	if name == "" {
+		name = source.Name + "-fork"
+	}
+
+	workspace := domain.NewWorkspace(owner, name, flavour)
+
+	// Workspace-Dateien zuerst kopieren, damit der ProjectCreateListener die
+	// kopierten Repos nicht erneut clonen muss (erkennt er am vorhandenen .git).
+	if err := os.MkdirAll(workspace.WorkspaceDir(), os.ModePerm); err != nil {
+		slog.Default().Error("failed to create fork workspace directory", "error", err)
+	}
+	if err := copyDir(source.WorkspaceDir(), workspace.WorkspaceDir()); err != nil {
+		slog.Default().Error("failed to copy workspace files", "source", sourceId, "error", err)
+	}
+
+	for _, project := range source.Projects {
+		if err := workspace.AddProject(project.Path, project.GitUrl, project.Branch, project.WorkBranch); err != nil {
+			slog.Default().Warn("unable to copy project on fork", "path", project.Path, "error", err)
+		}
+	}
+
+	if err := s.repo.Save(ctx, workspace); err != nil {
+		return nil, err
+	}
+
+	return workspace, nil
+}
+
+// worktreeDir loest einen Worktree (relativer Pfad zum Projektverzeichnis, z.B.
+// "../feature-wt") auf sein Verzeichnis auf. Leer oder "." bedeutet der
+// Haupt-Worktree (das Projektverzeichnis selbst). Nicht registrierte Worktrees
+// liefern NotFound. Zurueckgegeben wird auch ein Label (Branch bzw. relativer
+// Pfad) fuer Download-Dateinamen.
+func (s *Service) worktreeDir(workspace *Workspace, project Project, worktree string) (string, string, error) {
+	projectDir, err := resolveProjectDir(workspace, project)
+	if err != nil {
+		return "", "", err
+	}
+	worktree = filepath.ToSlash(path.Clean(strings.TrimSpace(worktree)))
+	if worktree == "" || worktree == "." {
+		return projectDir, "", nil
+	}
+	worktrees, err := s.gitClient.Worktrees(projectDir)
+	if err != nil {
+		return "", "", err
+	}
+	// Nur registrierte Worktrees des Projekts sind zulaessig; darueber ist
+	// sichergestellt, dass das aufgeloeste Verzeichnis zum Projekt gehoert.
+	for _, wt := range worktrees {
+		if wt.Relative == worktree {
+			dir := filepath.Join(projectDir, filepath.FromSlash(worktree))
+			label := wt.Branch
+			if label == "" {
+				label = worktree
+			}
+			return dir, label, nil
+		}
+	}
+	return "", "", NotFound
+}
+
+// WorktreeLabel liefert das Label (Branch oder relativer Pfad) eines Worktrees.
+func (s *Service) WorktreeLabel(workspace *Workspace, project Project, worktree string) string {
+	_, label, err := s.worktreeDir(workspace, project, worktree)
+	if err != nil {
+		return strings.TrimPrefix(filepath.ToSlash(path.Clean(worktree)), "./")
+	}
+	return label
+}
+
+func (s *Service) ProjectStatus(_ context.Context, workspace *Workspace, project Project, worktree string) (ProjectStatus, error) {
+	projectDir, _, err := s.worktreeDir(workspace, project, worktree)
+	if err != nil {
+		return ProjectStatus{}, err
+	}
 	// den branch zu bestimmenen ist eigentlich deutlich komplizietrer....
 	commits, err := s.gitClient.CommitsAhead(projectDir, upstreamRef(projectDir, project))
 	if err != nil {
@@ -174,6 +276,9 @@ func (s *Service) WorkloadReset(ctx context.Context, workload Workload) error {
 }
 
 func (s *Service) ProjectInit(ctx context.Context, workspace *Workspace, project Project) error {
+	if owner, ok := auth.Owner(ctx); !ok || !workspace.HasOwner(owner) {
+		return Forbidden
+	}
 	token, err := s.tokenProvider.TokenFor(ctx)
 	if err != nil {
 		return Forbidden
@@ -269,6 +374,49 @@ func (s *Service) WorkloadStop(ctx context.Context, workspace *Workspace, worklo
 	})
 }
 
+// AddReader gibt einem User Lesezugriff (read-only) auf den Workspace. Nur
+// der Owner darf Reader pflegen. Die Freigabe wird zusaetzlich am User-Aggregat
+// persistiert.
+func (s *Service) AddReader(ctx context.Context, workspaceId uuid.UUID, username string) error {
+	workspace, err := s.repo.LoadByIdForWrite(ctx, workspaceId)
+	if err != nil {
+		return err
+	}
+	if err := workspace.AddReader(username); err != nil {
+		return err
+	}
+	if err := s.repo.Save(ctx, workspace); err != nil {
+		return err
+	}
+	if s.userRepo != nil {
+		if err := s.userRepo.GrantWorkspace(ctx, username, workspace.Id, workspace.Name, workspace.Owner); err != nil {
+			slog.Default().Error("unable to persist workspace grant on user aggregate", "username", username, "workspaceId", workspaceId, "error", err)
+		}
+	}
+	return nil
+}
+
+// RemoveReader entzieht einem User den Lesezugriff auf den Workspace. Nur der
+// Owner darf Reader pflegen.
+func (s *Service) RemoveReader(ctx context.Context, workspaceId uuid.UUID, username string) error {
+	workspace, err := s.repo.LoadByIdForWrite(ctx, workspaceId)
+	if err != nil {
+		return err
+	}
+	if !workspace.RemoveReader(username) {
+		return NotFound
+	}
+	if err := s.repo.Save(ctx, workspace); err != nil {
+		return err
+	}
+	if s.userRepo != nil {
+		if err := s.userRepo.RevokeWorkspace(ctx, username, workspace.Id); err != nil {
+			slog.Default().Error("unable to persist workspace revoke on user aggregate", "username", username, "workspaceId", workspaceId, "error", err)
+		}
+	}
+	return nil
+}
+
 func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
 	workspace, err := s.repo.byId(ctx, id)
 	if err != nil {
@@ -278,6 +426,14 @@ func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
 	// Save the workspace with workload delete events
 	if err := s.repo.Delete(ctx, id); err != nil {
 		return err
+	}
+
+	if s.userRepo != nil {
+		for _, reader := range workspace.Readers {
+			if err := s.userRepo.RevokeWorkspace(ctx, reader, id); err != nil {
+				slog.Default().Error("unable to revoke workspace on user aggregate", "username", reader, "workspaceId", id, "error", err)
+			}
+		}
 	}
 
 	go func() {
@@ -291,7 +447,7 @@ func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
 }
 
 func (s *Service) DeleteProject(ctx context.Context, workspaceId uuid.UUID, projectId uuid.UUID) error {
-	workspace, project, err := s.repo.ProjectById(ctx, workspaceId, projectId)
+	workspace, project, err := s.repo.ProjectByIdForWrite(ctx, workspaceId, projectId)
 	if err != nil {
 		return err
 	}
@@ -314,16 +470,24 @@ func (s *Service) DeleteProject(ctx context.Context, workspaceId uuid.UUID, proj
 }
 
 func (s *Service) ProjectCommit(ctx context.Context, workspaceId uuid.UUID, projectId uuid.UUID, request CommitRequest) error {
-	workspace, project, err := s.repo.ProjectById(ctx, workspaceId, projectId)
+	workspace, project, err := s.repo.ProjectByIdForWrite(ctx, workspaceId, projectId)
 	if err != nil {
 		return err
 	}
-	slog.Default().Info("commit", "workspaceId", workspaceId, "projectId", projectId)
-	return s.gitClient.Commit(path.Join(workspace.WorkspaceDir(), project.Path), request.Message)
+	dir, _, err := s.worktreeDir(workspace, project, request.Worktree)
+	if err != nil {
+		return err
+	}
+	slog.Default().Info("commit", "workspaceId", workspaceId, "projectId", projectId, "worktree", request.Worktree)
+	return s.gitClient.Commit(dir, request.Message)
 }
 
 func (s *Service) ProjectPush(ctx context.Context, workspaceId uuid.UUID, projectId uuid.UUID, request PushRequest) error {
-	workspace, project, err := s.repo.ProjectById(ctx, workspaceId, projectId)
+	workspace, project, err := s.repo.ProjectByIdForWrite(ctx, workspaceId, projectId)
+	if err != nil {
+		return err
+	}
+	dir, _, err := s.worktreeDir(workspace, project, request.Worktree)
 	if err != nil {
 		return err
 	}
@@ -333,12 +497,12 @@ func (s *Service) ProjectPush(ctx context.Context, workspaceId uuid.UUID, projec
 	}
 	// leerer Branch pusht HEAD (git push -u origin HEAD); nach dem Init ist
 	// HEAD der Work-Branch des Projekts
-	slog.Default().Info("push", "workspaceId", workspaceId, "projectId", projectId, "branch", request.Branch)
-	return s.gitClient.Push(token, path.Join(workspace.WorkspaceDir(), project.Path), request.Branch)
+	slog.Default().Info("push", "workspaceId", workspaceId, "projectId", projectId, "branch", request.Branch, "worktree", request.Worktree)
+	return s.gitClient.Push(token, dir, request.Branch)
 }
 
 func (s *Service) ProjectCommitPush(ctx context.Context, workspaceId uuid.UUID, projectId uuid.UUID, request CommitRequest) error {
-	workspace, project, err := s.repo.ProjectById(ctx, workspaceId, projectId)
+	workspace, project, err := s.repo.ProjectByIdForWrite(ctx, workspaceId, projectId)
 	if err != nil {
 		return err
 	}
@@ -380,9 +544,11 @@ func gitRefExists(dir string, ref string) bool {
 	return cmd.Run() == nil
 }
 
+// isGitRepo akzeptiert .git als Verzeichnis (Haupt-Worktree) und als Datei
+// (gitdir-Verweis in geklinkten Worktrees).
 func isGitRepo(dir string) bool {
-	info, err := os.Stat(path.Join(dir, ".git"))
-	return err == nil && info.IsDir()
+	_, err := os.Stat(path.Join(dir, ".git"))
+	return err == nil
 }
 
 func hasGitChanges(dir string) bool {
@@ -415,6 +581,9 @@ func currentBranch(dir string) string {
 }
 
 func (s *Service) CreateVscodeWorkload(ctx context.Context, workspace *Workspace) error {
+	if owner, ok := auth.Owner(ctx); !ok || !workspace.HasOwner(owner) {
+		return Forbidden
+	}
 	if err := workspace.CreateVscodeWorkload(); err != nil {
 		return err
 	}

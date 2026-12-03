@@ -52,6 +52,27 @@ func (ctrl *Controller) SetUp(router *http.ServeMux) {
 		misc.SendJson(w, http.StatusOK, result)
 	})))
 
+	router.HandleFunc("GET /api/gitlab/user", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+
+		token, err := ctrl.tokenProvider.TokenFor(r.Context())
+		if err != nil {
+			slog.Default().Warn("unable to resolve token", "error", err)
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+
+		search := r.URL.Query().Get("search")
+
+		users, err := ctrl.gitlabClient.SearchUsers(token, search)
+		if err != nil {
+			slog.Default().Warn("gitlab users not found", "error", err)
+			http.Error(w, "gitlab users not found", http.StatusBadGateway)
+			return
+		}
+
+		misc.SendJson(w, http.StatusOK, map[string]any{"users": users})
+	})))
+
 	router.HandleFunc("GET /api/gitlab/project/{projectid}/branches", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token, err := ctrl.tokenProvider.TokenFor(r.Context())
 		if err != nil {

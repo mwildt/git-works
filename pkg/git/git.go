@@ -31,10 +31,11 @@ type Commit struct {
 }
 
 type Worktree struct {
-	Path   string `json:"path"`
-	Commit string `json:"commit"`
-	Branch string `json:"branch,omitempty"`
-	Bare   bool   `json:"bare,omitempty"`
+	Path     string `json:"path"`
+	Relative string `json:"relative,omitempty"`
+	Commit   string `json:"commit"`
+	Branch   string `json:"branch,omitempty"`
+	Bare     bool   `json:"bare,omitempty"`
 }
 
 func NewGit() *Git {
@@ -261,6 +262,12 @@ func (g *Git) Worktrees(dir string) ([]Worktree, error) {
 	if !isGitRepo(dir) {
 		return []Worktree{}, nil
 	}
+	// git worktree list liefert absolute Pfade; bei relativem dir wuerde
+	// filepath.Rel sonst einen Fehler liefern und Relative leer bleiben.
+	absDir, err := filepath.Abs(dir)
+	if err != nil {
+		absDir = dir
+	}
 	cmd := exec.Command("git", "-C", dir, "worktree", "list", "--porcelain")
 	output, err := cmd.Output()
 	if err != nil {
@@ -285,6 +292,13 @@ func (g *Git) Worktrees(dir string) ([]Worktree, error) {
 		switch {
 		case strings.HasPrefix(line, "worktree "):
 			current.Path = strings.TrimSpace(strings.TrimPrefix(line, "worktree "))
+			wtPath := current.Path
+			if !filepath.IsAbs(wtPath) {
+				wtPath = filepath.Join(absDir, wtPath)
+			}
+			if rel, err := filepath.Rel(absDir, wtPath); err == nil {
+				current.Relative = filepath.ToSlash(rel)
+			}
 		case strings.HasPrefix(line, "HEAD "):
 			current.Commit = strings.TrimSpace(strings.TrimPrefix(line, "HEAD "))
 		case strings.HasPrefix(line, "branch refs/heads/"):
@@ -305,7 +319,9 @@ func currentBranch(dir string) (string, error) {
 	return strings.TrimSpace(string(output)), nil
 }
 
+// isGitRepo akzeptiert .git als Verzeichnis (Haupt-Worktree) und als Datei
+// (gitdir-Verweis in geklinkten Worktrees).
 func isGitRepo(dir string) bool {
-	info, err := os.Stat(path.Join(dir, ".git"))
-	return err == nil && info.IsDir()
+	_, err := os.Stat(path.Join(dir, ".git"))
+	return err == nil
 }
