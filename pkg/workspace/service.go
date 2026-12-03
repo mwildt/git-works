@@ -68,12 +68,7 @@ func (s *Service) Create(ctx context.Context, request CreateRequest) (*Workspace
 		return nil, Forbidden
 	}
 
-	flavour, err := opencode.NormalizeFlavour(request.Flavour)
-	if err != nil {
-		return nil, err
-	}
-
-	workspace := domain.NewWorkspace(owner, request.Name, flavour)
+	workspace := domain.NewWorkspace(owner, request.Name)
 	if err := os.MkdirAll(workspace.WorkspaceDir(), os.ModePerm); err != nil {
 		slog.Default().Error("failed to create workspace directory", "error", err)
 	}
@@ -191,15 +186,30 @@ func (s *Service) ProjectInit(ctx context.Context, workspace *Workspace, project
 	return s.repo.Save(ctx, workspace)
 }
 
-func (s *Service) WorkloadStart(ctx context.Context, workspace *Workspace, workload Workload) error {
+func (s *Service) WorkloadStart(ctx context.Context, workspace *Workspace, workload Workload, flavour string) error {
 	var err error
 	switch config := workload.Data.(type) {
 	case OpencodeWorkloadConfiguration:
+		if flavour == "" {
+			flavour = config.Flavour
+		}
+		flavour, err = opencode.NormalizeFlavour(flavour)
+		if err != nil {
+			return err
+		}
+		if flavour != config.Flavour {
+			if !workspace.SetOpencodeWorkloadFlavour(workload.Id, flavour) {
+				return NotFound
+			}
+			if err := s.repo.Save(ctx, workspace); err != nil {
+				return err
+			}
+		}
 		err = s.opencodeService.StartWorkload(ctx, opencode.StartOpencodeCommand{
 			WorkloadId:  workload.Id,
 			WorkspaceId: workload.WorkspaceId,
 			Basedir:     workspace.BaseDir(),
-			Flavour:     config.Flavour,
+			Flavour:     flavour,
 		})
 	case VscodeWorkloadConfiguration:
 		err = s.vscodeService.StartWorkload(ctx, vscode.StartVscodeCommand{

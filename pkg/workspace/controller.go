@@ -26,8 +26,7 @@ type Controller struct {
 }
 
 type CreateRequest struct {
-	Name    string `json:"name"`
-	Flavour string `json:"flavour"`
+	Name string `json:"name"`
 }
 
 type CommitRequest struct {
@@ -133,12 +132,6 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			http.Error(w, "invalid JSON", http.StatusBadRequest)
 			return
 		}
-		flavour, err := opencode.NormalizeFlavour(request.Flavour)
-		if err != nil {
-			sendErrorMessage(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		request.Flavour = flavour
 		workspace, err := service.Create(r.Context(), request)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -478,7 +471,20 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			sendError(writer, err)
 			return
 		}
-		if err := service.WorkloadStart(request.Context(), workspace, workload); err != nil {
+		var startRequest struct {
+			Flavour string `json:"flavour"`
+		}
+		if err := json.NewDecoder(request.Body).Decode(&startRequest); err != nil && !errors.Is(err, io.EOF) {
+			http.Error(writer, "invalid JSON", http.StatusBadRequest)
+			return
+		}
+		if startRequest.Flavour != "" {
+			if _, err := opencode.NormalizeFlavour(startRequest.Flavour); err != nil {
+				sendErrorMessage(writer, http.StatusBadRequest, err.Error())
+				return
+			}
+		}
+		if err := service.WorkloadStart(request.Context(), workspace, workload, startRequest.Flavour); err != nil {
 			sendError(writer, err)
 			return
 		}

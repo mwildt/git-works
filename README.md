@@ -73,7 +73,7 @@ Ist nur aktiv, wenn `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` und eine Redirect-URI
 | `WORKSPACE_START_PORT` | `9000` | Startport für die Portvergabe der Workloads |
 | `WORKLOAD_ENGINE` | `gitlab` | Engine zum Starten/Stoppen der Workloads: `gitlab` (GitLab-CI-Pipelines) oder `podman`/`socket` (lokale Container via Podman-Socket, siehe unten) |
 | `OPENCODE_TEMPLATE_FILE` | `opencode.json` | Template-Datei für die Opencode-Konfiguration pro Workload |
-| `OPENCODE_FLAVOURS` | `node,go,python,java` | Erlaubte Opencode-Flavours; pro Workspace wählbar, wird als `oc_flavour` an den Workload-Start übergeben |
+| `OPENCODE_FLAVOURS` | `node,go,python,java` | Erlaubte Opencode-Flavours; pro OpenCode-Workload wählbar (beim Workload-Start via `POST .../run`), wird als `oc_flavour` an den Workload-Start übergeben |
 | `VSCODE_TEMPLATE_FILE` | `vscode.json` | Template-Datei für die VSCode-Konfiguration pro Workload |
 
 ### Socket-Engine (`WORKLOAD_ENGINE=podman` bzw. `socket`)
