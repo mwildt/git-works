@@ -21,12 +21,13 @@ import (
 )
 
 type ProjectStatus struct {
-	ProjectId     uuid.UUID    `json:"project_id"`
-	Status        string       `json:"status"`
-	Initialized   bool         `json:"initialized"`
-	HasChanges    bool         `json:"has_changes"`
-	CurrentBranch string       `json:"current_branch"`
-	Commits       []git.Commit `json:"commits"`
+	ProjectId     uuid.UUID      `json:"project_id"`
+	Status        string         `json:"status"`
+	Initialized   bool           `json:"initialized"`
+	HasChanges    bool           `json:"has_changes"`
+	CurrentBranch string         `json:"current_branch"`
+	Commits       []git.Commit   `json:"commits"`
+	Worktrees     []git.Worktree `json:"worktrees"`
 }
 
 type Service struct {
@@ -92,6 +93,11 @@ func (s *Service) ProjectStatus(_ context.Context, workspace *Workspace, project
 		slog.Default().Warn("unable to determine commits ahead", "error", err)
 		commits = []git.Commit{}
 	}
+	worktrees, err := s.gitClient.Worktrees(projectDir)
+	if err != nil {
+		slog.Default().Warn("unable to list worktrees", "error", err)
+		worktrees = []git.Worktree{}
+	}
 	return ProjectStatus{
 		ProjectId:     project.Id,
 		Status:        project.Status,
@@ -99,6 +105,7 @@ func (s *Service) ProjectStatus(_ context.Context, workspace *Workspace, project
 		CurrentBranch: currentBranch(projectDir),
 		HasChanges:    hasGitChanges(projectDir),
 		Commits:       commits,
+		Worktrees:     worktrees,
 	}, nil
 
 }
