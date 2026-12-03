@@ -105,7 +105,7 @@ customElements.define('gw-project-git', class extends LitElement {
                 <h4>Ziel Branch auswählen</h4>
                 
                 ${showBranch ? html`<gw-input
-                        placeholder="Zielbranch (optional, Default: Work-Branch)"  .value=${this.commitBranch}
+                        placeholder="Zielbranch (optional, Default: HEAD = Work-Branch)"  .value=${this.commitBranch}
                         @change=${e => this.commitBranch = e.detail.value}
                 ></gw-input>` : undefined}
 

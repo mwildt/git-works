@@ -324,12 +324,10 @@ func (s *Service) ProjectPush(ctx context.Context, workspaceId uuid.UUID, projec
 	if err != nil {
 		return Forbidden
 	}
-	branch := request.Branch
-	if branch == "" {
-		branch = project.WorkBranch
-	}
-	slog.Default().Info("push", "workspaceId", workspaceId, "projectId", projectId, "branch", branch)
-	return s.gitClient.Push(token, path.Join(workspace.WorkspaceDir(), project.Path), branch)
+	// leerer Branch pusht HEAD (git push -u origin HEAD); nach dem Init ist
+	// HEAD der Work-Branch des Projekts
+	slog.Default().Info("push", "workspaceId", workspaceId, "projectId", projectId, "branch", request.Branch)
+	return s.gitClient.Push(token, path.Join(workspace.WorkspaceDir(), project.Path), request.Branch)
 }
 
 func (s *Service) ProjectCommitPush(ctx context.Context, workspaceId uuid.UUID, projectId uuid.UUID, request CommitRequest) error {
