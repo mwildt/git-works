@@ -138,6 +138,33 @@ func (c *Client) SearchProjects(token Token, search string, page int) (*ProjectS
 	return result, nil
 }
 
+func (c *Client) SearchUsers(token Token, search string) ([]UserResponse, error) {
+	query := url.Values{}
+	query.Set("search", search)
+	query.Set("per_page", "20")
+
+	req, err := http.NewRequest("GET", c.baseUrl+"/api/v4/users?"+query.Encode(), nil)
+	if err != nil {
+		return nil, err
+	}
+	setAuthHeader(req, token)
+
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return nil, fmt.Errorf("gitlab: %s: %s", resp.Status, body)
+	}
+	users := []UserResponse{}
+	if err := json.NewDecoder(resp.Body).Decode(&users); err != nil {
+		return nil, err
+	}
+	return users, nil
+}
+
 func (c *Client) ListBranches(token Token, projectid string) (branches []Branch, err error) {
 	url := c.baseUrl + "/api/v4/projects/" + projectid + "/repository/branches"
 	req, err := http.NewRequest("GET", url, nil)

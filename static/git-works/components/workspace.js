@@ -6,6 +6,7 @@ import './atomic/icon.js';
 import './atomic/error-message.js';
 import './atomic/input.js';
 import './commit-form.js';
+import './invite-reader.js';
 
 customElements.define('gw-workspace-project', class extends LitElement {
 
@@ -630,37 +631,29 @@ customElements.define('gw-workspace', class extends LitElement {
         .workspace-header h2 {
             margin: 0;
         }
-        .readers {
-            margin-top: 16px;
-        }
-        .reader-row {
+        .workspace-header-actions {
             display: flex;
             align-items: center;
-            gap: 8px;
-        }
-        .reader-add {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            margin-top: 8px;
+            gap: 4px;
         }
     `;
 
     static properties = {
         workspaceId: {},
         workspace: {},
-        state: {},
-        newReader: {}
+        state: {}
     };
 
     constructor() {
         super();
         this.state = "loading"
-        this.newReader = '';
         this.addEventListener('gw-add-project::success', async () => {
             await this.reload();
         });
         this.addEventListener('gw-workspace-project::delete-success', async () => {
+            await this.reload();
+        });
+        this.addEventListener('gw-invite-reader::success', async () => {
             await this.reload();
         });
     }
@@ -686,35 +679,19 @@ customElements.define('gw-workspace', class extends LitElement {
 
         const readOnly = this.workspace.access === 'read';
         const isOwner = this.workspace.access !== 'read';
-        const readers = this.workspace.readers || [];
 
         return html`
             <div class="workspace-header">
                 <h2>${this.workspace.name} ${readOnly ? html`<gw-badge warn>Nur Lesezugriff</gw-badge>` : undefined}</h2>
-                <gw-button small icon="download" @click=${() => this.downloadZip()}>Workspace als ZIP</gw-button>
+                <div class="workspace-header-actions">
+                    ${isOwner ? html`<gw-invite-reader .workspaceId=${this.workspace.id} .readers=${this.workspace.readers || []}></gw-invite-reader>` : undefined}
+                    <gw-button small icon="download" @click=${() => this.downloadZip()}>Workspace als ZIP</gw-button>
+                </div>
             </div>
 
             <div>
                 Owner ${this.workspace.owner}, am: ${this.workspace.created}
             </div>
-
-            ${isOwner ? html`
-            <div class="readers">
-                <h3>Leser (Nur-Lese-Zugriff)</h3>
-                ${readers.length > 0
-                        ? readers.map(reader => html`
-                            <div class="reader-row">
-                                <span>${reader}</span>
-                                <gw-button small danger icon="trash" @click=${() => this.removeReader(reader)}>Entziehen</gw-button>
-                            </div>`)
-                        : html`<a>Bisher hat niemand Lesezugriff.</a>`}
-                <div class="reader-add">
-                    <gw-input .value=${this.newReader} placeholder="GitLab-Username" @input=${(e) => this.newReader = e.target.value}>
-                        <span slot="label">User freigeben</span>
-                    </gw-input>
-                    <gw-button small icon="plus" @click=${() => this.addReader()}>Freigeben</gw-button>
-                </div>
-            </div>` : undefined}
 
             <div>
                 <h3>Workloads</h3>
@@ -732,34 +709,6 @@ customElements.define('gw-workspace', class extends LitElement {
                     : html`<a>Bisher sind keine Projekte vorhanden.</a>`}
             </div>
         `;
-    }
-
-    async addReader() {
-        const username = (this.newReader || '').trim();
-        if (!username) {
-            return;
-        }
-        const response = await fetch(`/api/workspace/${this.workspaceId}/reader`, {
-            method: "POST",
-            body: JSON.stringify({ username })
-        });
-        if (!response.ok) {
-            alert('Freigeben fehlgeschlagen')
-            throw new Error(`HTTP ${response.status}`);
-        }
-        this.newReader = '';
-        await this.reload();
-    }
-
-    async removeReader(username) {
-        const response = await fetch(`/api/workspace/${this.workspaceId}/reader/${encodeURIComponent(username)}`, {
-            method: "DELETE"
-        });
-        if (!response.ok) {
-            alert('Entziehen fehlgeschlagen')
-            throw new Error(`HTTP ${response.status}`);
-        }
-        await this.reload();
     }
 
     closeCommitForm() {
