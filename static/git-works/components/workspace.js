@@ -1,5 +1,6 @@
 import { LitElement, html, css } from '../lit.js';
 import { fetchDownload } from '../download.js';
+import './atomic/badge.js';
 import './atomic/button.js';
 import './atomic/icon.js';
 import './atomic/error-message.js';
@@ -111,6 +112,41 @@ customElements.define('gw-workspace-project', class extends LitElement {
             justify-content: flex-end;
             margin-top: 16px;
         }
+        .worktrees {
+            margin: 8px 0;
+            padding: 12px;
+            background-color: #f9f9f9;
+            border-radius: 8px;
+        }
+        .worktrees-title {
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+        .worktree-list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .worktree-item {
+            font-size: 13px;
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+        .worktree-path {
+            font-family: monospace;
+            color: #555;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .worktree-commit {
+            font-family: monospace;
+            color: #555;
+        }
     `;
 
     constructor() {
@@ -185,7 +221,20 @@ customElements.define('gw-workspace-project', class extends LitElement {
                     <gw-button small danger icon="trash" @click=${() => this.confirmDelete = true}>Löschen</gw-button>
                 </div>
             </gw-row-footer>
-            
+
+            ${this.status.worktrees && this.status.worktrees.length > 0 ? html`
+                <div class="worktrees">
+                    <div class="worktrees-title">Worktrees</div>
+                    <ul class="worktree-list">
+                        ${this.status.worktrees.map(worktree => html`
+                            <li class="worktree-item">
+                                <span class="worktree-path" title=${worktree.path}>${worktree.path}</span>
+                                ${worktree.branch ? html`<gw-badge>${worktree.branch}</gw-badge>` : undefined}
+                                ${worktree.commit ? html`<span class="worktree-commit">${worktree.commit.substring(0, 7)}</span>` : undefined}
+                            </li>`)}
+                    </ul>
+                </div>` : undefined}
+
             ${this.showGit ? html `<gw-modal>
                 <gw-project-git .workspaceId=${this.workspaceId} .project=${this.project} .commitBranch=${''}
                         @gw-project-git::success=${() => {

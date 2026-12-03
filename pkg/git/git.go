@@ -30,6 +30,13 @@ type Commit struct {
 	Message string `json:"message"`
 }
 
+type Worktree struct {
+	Path   string `json:"path"`
+	Commit string `json:"commit"`
+	Branch string `json:"branch,omitempty"`
+	Bare   bool   `json:"bare,omitempty"`
+}
+
 func NewGit() *Git {
 	return &Git{
 		maxRetries:   3,
@@ -245,6 +252,49 @@ func (g *Git) DiffWorktree(dir string, w io.Writer) error {
 		return err
 	}
 	return run(w, "-c", "core.quotepath=false", "diff", "--cached", "HEAD")
+}
+
+// Worktrees listet alle registrierten Worktrees des Repos in dir
+// (git worktree list --porcelain). Bei einem Nicht-Repo kommt eine leere
+// Liste zurueck.
+func (g *Git) Worktrees(dir string) ([]Worktree, error) {
+	if !isGitRepo(dir) {
+		return []Worktree{}, nil
+	}
+	cmd := exec.Command("git", "-C", dir, "worktree", "list", "--porcelain")
+	output, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git worktree list failed: %s", err.Error())
+	}
+	worktrees := []Worktree{}
+	var current *Worktree
+	flush := func() {
+		if current != nil {
+			worktrees = append(worktrees, *current)
+			current = nil
+		}
+	}
+	for _, line := range strings.Split(string(output), "\n") {
+		if strings.TrimSpace(line) == "" {
+			flush()
+			continue
+		}
+		if current == nil {
+			current = &Worktree{}
+		}
+		switch {
+		case strings.HasPrefix(line, "worktree "):
+			current.Path = strings.TrimSpace(strings.TrimPrefix(line, "worktree "))
+		case strings.HasPrefix(line, "HEAD "):
+			current.Commit = strings.TrimSpace(strings.TrimPrefix(line, "HEAD "))
+		case strings.HasPrefix(line, "branch refs/heads/"):
+			current.Branch = strings.TrimPrefix(line, "branch refs/heads/")
+		case line == "bare":
+			current.Bare = true
+		}
+	}
+	flush()
+	return worktrees, nil
 }
 
 func currentBranch(dir string) (string, error) {

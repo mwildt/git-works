@@ -72,6 +72,62 @@ func TestPushEmptyBranchPushesHead(t *testing.T) {
 	}
 }
 
+func TestWorktreesListsMainAndLinkedWorktree(t *testing.T) {
+	_, work := setupRemoteAndClone(t)
+
+	g := NewGit()
+	worktrees, err := g.Worktrees(work)
+	if err != nil {
+		t.Fatalf("Worktrees failed: %s", err)
+	}
+	if len(worktrees) != 1 {
+		t.Fatalf("expected 1 worktree (main repo only), got %d", len(worktrees))
+	}
+	if worktrees[0].Path != work {
+		t.Fatalf("expected main worktree path %q, got %q", work, worktrees[0].Path)
+	}
+	if worktrees[0].Branch != "main" {
+		t.Fatalf("expected branch main, got %q", worktrees[0].Branch)
+	}
+	if worktrees[0].Commit == "" {
+		t.Fatal("expected HEAD commit to be set")
+	}
+
+	linked := filepath.Join(filepath.Dir(work), "linked")
+	runGit(t, work, "worktree", "add", "-b", "feature", linked)
+
+	worktrees, err = g.Worktrees(work)
+	if err != nil {
+		t.Fatalf("Worktrees after add failed: %s", err)
+	}
+	if len(worktrees) != 2 {
+		t.Fatalf("expected 2 worktrees, got %d", len(worktrees))
+	}
+	var linkedEntry *Worktree
+	for i := range worktrees {
+		if worktrees[i].Path == linked {
+			linkedEntry = &worktrees[i]
+		}
+	}
+	if linkedEntry == nil {
+		t.Fatalf("linked worktree %q not listed: %+v", linked, worktrees)
+	}
+	if linkedEntry.Branch != "feature" {
+		t.Fatalf("expected branch feature for linked worktree, got %q", linkedEntry.Branch)
+	}
+}
+
+func TestWorktreesNonRepoReturnsEmpty(t *testing.T) {
+	g := NewGit()
+	worktrees, err := g.Worktrees(t.TempDir())
+	if err != nil {
+		t.Fatalf("Worktrees on non-repo should not fail: %s", err)
+	}
+	if len(worktrees) != 0 {
+		t.Fatalf("expected empty list for non-repo, got %+v", worktrees)
+	}
+}
+
 func TestPushExplicitBranch(t *testing.T) {
 	origin, work := setupRemoteAndClone(t)
 
