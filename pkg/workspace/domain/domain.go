@@ -60,11 +60,12 @@ type (
 	}
 
 	Project struct {
-		Id     uuid.UUID `json:"id"`
-		Path   string    `json:"path,omitempty"`
-		GitUrl string    `json:"git_url,omitempty"`
-		Branch string    `json:"branch,omitempty"`
-		Status string    `json:"status,omitempty"`
+		Id         uuid.UUID `json:"id"`
+		Path       string    `json:"path,omitempty"`
+		GitUrl     string    `json:"git_url,omitempty"`
+		Branch     string    `json:"branch,omitempty"`
+		WorkBranch string    `json:"work_branch,omitempty"`
+		Status     string    `json:"status,omitempty"`
 	}
 )
 
@@ -103,10 +104,17 @@ func (workload Workload) WorkloadType() string {
 }
 
 func (p Project) Init(token gitlab.Token, client *git.Git, workspace string) error {
-	return client.Clone(token, p.GitUrl, path.Join(workspace, p.Path), p.Branch)
+	dir := path.Join(workspace, p.Path)
+	if err := client.Clone(token, p.GitUrl, dir, p.Branch); err != nil {
+		return err
+	}
+	if p.WorkBranch != "" && p.WorkBranch != p.Branch {
+		return client.CheckoutNewBranch(dir, p.WorkBranch)
+	}
+	return nil
 }
 
-func (workspace *Workspace) AddProject(path string, gitUrl string, branch string) error {
+func (workspace *Workspace) AddProject(path string, gitUrl string, branch string, workBranch string) error {
 
 	for _, project := range workspace.Projects {
 		if project.Path == path {
@@ -121,10 +129,11 @@ func (workspace *Workspace) AddProject(path string, gitUrl string, branch string
 	}
 
 	event := &ProjectCreated{
-		Id:     uuid.New(),
-		Path:   path,
-		GitUrl: gitUrl,
-		Branch: branch,
+		Id:         uuid.New(),
+		Path:       path,
+		GitUrl:     gitUrl,
+		Branch:     branch,
+		WorkBranch: workBranch,
 	}
 	workspace.apply(event)
 	workspace.events = append(workspace.events, event)
@@ -233,11 +242,12 @@ func (workspace *Workspace) apply(event DomainEvent) {
 
 	case *ProjectCreated:
 		workspace.Projects = append(workspace.Projects, Project{
-			Id:     e.Id,
-			Path:   e.Path,
-			GitUrl: e.GitUrl,
-			Branch: e.Branch,
-			Status: ProjectStatusInitializing,
+			Id:         e.Id,
+			Path:       e.Path,
+			GitUrl:     e.GitUrl,
+			Branch:     e.Branch,
+			WorkBranch: e.WorkBranch,
+			Status:     ProjectStatusInitializing,
 		})
 
 	case *ProjectInitialized:

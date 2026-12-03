@@ -117,11 +117,7 @@ func (s *Service) ProjectPatch(ctx context.Context, workspace *Workspace, projec
 	if !isGitRepo(dir) {
 		return NotFound
 	}
-	branch := "origin/" + project.Branch
-	if project.Branch == "" {
-		branch = "HEAD"
-	}
-	return s.gitClient.Patch(dir, branch, w)
+	return s.gitClient.Patch(dir, upstreamRef(dir, project), w)
 }
 
 func projectBaseName(project Project) string {

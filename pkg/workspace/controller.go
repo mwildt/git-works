@@ -182,8 +182,9 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 
 	api.HandleFunc("POST /api/workspace/{workspaceId}/project", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		var project struct {
-			Path    string `json:"path"`
-			Project struct {
+			Path       string `json:"path"`
+			WorkBranch string `json:"work_branch"`
+			Project    struct {
 				GitUrl string `json:"http_url_to_repo"`
 			} `json:"project"`
 			Branch struct {
@@ -209,7 +210,7 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 			sendError(writer, err)
 			return
 		}
-		if err := workspace.AddProject(project.Path, project.Project.GitUrl, project.Branch.Name); err != nil {
+		if err := workspace.AddProject(project.Path, project.Project.GitUrl, project.Branch.Name, project.WorkBranch); err != nil {
 			sendError(writer, err)
 			return
 		}
@@ -695,11 +696,12 @@ type VscodeWorkloadResponse struct {
 }
 
 type ProjectResponse struct {
-	Id     uuid.UUID `json:"id"`
-	Path   string    `json:"path,omitempty"`
-	GitUrl string    `json:"git_url,omitempty"`
-	Branch string    `json:"branch,omitempty"`
-	Status string    `json:"status,omitempty"`
+	Id         uuid.UUID `json:"id"`
+	Path       string    `json:"path,omitempty"`
+	GitUrl     string    `json:"git_url,omitempty"`
+	Branch     string    `json:"branch,omitempty"`
+	WorkBranch string    `json:"work_branch,omitempty"`
+	Status     string    `json:"status,omitempty"`
 }
 
 type WorkspaceResponse struct {
@@ -722,11 +724,12 @@ func ToWorkspaceResponse(workspace *Workspace) WorkspaceResponse {
 	}
 	for _, project := range workspace.Projects {
 		response.Projects = append(response.Projects, ProjectResponse{
-			Id:     project.Id,
-			Path:   project.Path,
-			GitUrl: project.GitUrl,
-			Branch: project.Branch,
-			Status: project.Status,
+			Id:         project.Id,
+			Path:       project.Path,
+			GitUrl:     project.GitUrl,
+			Branch:     project.Branch,
+			WorkBranch: project.WorkBranch,
+			Status:     project.Status,
 		})
 	}
 	for _, workload := range workspace.Workloads {

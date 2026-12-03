@@ -54,10 +54,11 @@ func (e WorkspaceDeleted) EventType() string {
 }
 
 type ProjectCreated struct {
-	Id     uuid.UUID `json:"id"`
-	Path   string    `json:"path,omitempty"`
-	GitUrl string    `json:"git_url,omitempty"`
-	Branch string    `json:"branch,omitempty"`
+	Id         uuid.UUID `json:"id"`
+	Path       string    `json:"path,omitempty"`
+	GitUrl     string    `json:"git_url,omitempty"`
+	Branch     string    `json:"branch,omitempty"`
+	WorkBranch string    `json:"work_branch,omitempty"`
 }
 
 func (e ProjectCreated) EventType() string {

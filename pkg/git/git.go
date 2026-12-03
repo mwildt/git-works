@@ -78,6 +78,21 @@ func (g *Git) Clone(token gitlab.Token, url string, path string, branch string) 
 	return nil
 }
 
+// CheckoutNewBranch legt im Repo dir einen neuen lokalen Branch an und
+// checkt ihn aus (Basis ist der aktuelle Stand von HEAD).
+func (g *Git) CheckoutNewBranch(dir string, branch string) error {
+	if !isGitRepo(dir) {
+		return fmt.Errorf("unable to create branch, %s is not a git repo", dir)
+	}
+	cmd := exec.Command("git", "-C", dir, "checkout", "-b", branch)
+	cmd.Env = os.Environ()
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("git checkout -b %s failed: %s (%s)", branch, err.Error(), strings.TrimSpace(string(output)))
+	}
+	slog.Info("work branch created", "dir", dir, "branch", branch)
+	return nil
+}
+
 func (g *Git) CommitAndPush(token gitlab.Token, dir string, message string, branch string) error {
 	if err := g.Commit(dir, message); err != nil {
 		return err

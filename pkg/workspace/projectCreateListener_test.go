@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,7 +18,7 @@ import (
 
 func TestProjectStatusTransitions(t *testing.T) {
 	ws := domain.NewWorkspace("malte", "test", "")
-	if err := ws.AddProject("project", "https://example.com/repo.git", "main"); err != nil {
+	if err := ws.AddProject("project", "https://example.com/repo.git", "main", "main-work"); err != nil {
 		t.Fatalf("unable to add project: %s", err)
 	}
 	if len(ws.Projects) != 1 {
@@ -101,7 +102,7 @@ func TestProjectCreateListenerInitializesProject(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Error loading workspace: %s", err)
 	}
-	if err := loaded.AddProject("project", "file://"+source, "main"); err != nil {
+	if err := loaded.AddProject("project", "file://"+source, "main", "feature-work"); err != nil {
 		t.Fatalf("Error adding project: %s", err)
 	}
 	if err := repo.Save(ctx, loaded); err != nil {
@@ -132,6 +133,14 @@ func TestProjectCreateListenerInitializesProject(t *testing.T) {
 		t.Fatal("expected project directory to be a git repo after auto init")
 	}
 
+	branchOut, err := exec.Command("git", "-C", path.Join(ws.WorkspaceDir(), "project"), "rev-parse", "--abbrev-ref", "HEAD").Output()
+	if err != nil {
+		t.Fatalf("unable to determine current branch after init: %s", err)
+	}
+	if branch := strings.TrimSpace(string(branchOut)); branch != "feature-work" {
+		t.Fatalf("expected work branch %q to be checked out after init, got %q", "feature-work", branch)
+	}
+
 	eventTypes := map[string]int{}
 	for _, envelope := range collected {
 		eventTypes[envelope.EventType()]++
@@ -160,5 +169,8 @@ func TestProjectCreateListenerInitializesProject(t *testing.T) {
 	}
 	if project.Status != domain.ProjectStatusReady {
 		t.Fatalf("expected status %q after replay, got %q", domain.ProjectStatusReady, project.Status)
+	}
+	if project.WorkBranch != "feature-work" {
+		t.Fatalf("expected work branch %q after replay, got %q", "feature-work", project.WorkBranch)
 	}
 }
