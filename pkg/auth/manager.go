@@ -181,6 +181,19 @@ func (sessionManager *Manager) Authenticated(handler http.Handler) http.HandlerF
 	}
 }
 
+// SessionByActiveWorkload liefert eine gueltige Session, die den gegebenen
+// Workload gerade aktiv hat (z.B. fuer serverseitige MCP-Calls des Workloads).
+func (sessionManager *Manager) SessionByActiveWorkload(workloadId uuid.UUID) (Session, bool) {
+	sessionManager.mu.RLock()
+	defer sessionManager.mu.RUnlock()
+	for _, sess := range sessionManager.sessions {
+		if sess.ActiveWorkload.WorkloadId == workloadId && (sess.ExpiresAt.IsZero() || time.Now().Before(sess.ExpiresAt)) {
+			return *sess, true
+		}
+	}
+	return Session{}, false
+}
+
 func (sessionManager *Manager) PutValue(id string, key string, value any) bool {
 	sessionManager.mu.Lock()
 	defer sessionManager.mu.Unlock()

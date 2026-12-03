@@ -193,6 +193,7 @@ func (s *Service) WorkloadStart(ctx context.Context, workspace *Workspace, workl
 			WorkspaceId: workload.WorkspaceId,
 			Basedir:     workspace.BaseDir(),
 			Flavour:     config.Flavour,
+			Key:         config.Key,
 		})
 	case VscodeWorkloadConfiguration:
 		err = s.vscodeService.StartWorkload(ctx, vscode.StartVscodeCommand{

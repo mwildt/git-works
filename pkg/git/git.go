@@ -119,6 +119,30 @@ func (g *Git) Commit(dir string, message string) error {
 	return nil
 }
 
+// Fetch laedt neue Aenderungen vom Remote in die Remote-Tracking-Branches,
+// ohne den lokalen Branch zu aktualisieren. branch == "" fetcht alle Refs
+// des Remotes. Rueckgabe ist die Ausgabe von git fetch.
+func (g *Git) Fetch(token gitlab.Token, dir string, remote string, branch string) (string, error) {
+	if !isGitRepo(dir) {
+		return "", fmt.Errorf("unable to fetch, %s is not a git repo", dir)
+	}
+	if remote == "" {
+		remote = "origin"
+	}
+	args := []string{"-C", dir, "fetch", remote}
+	if branch != "" {
+		args = append(args, branch)
+	}
+	slog.Info("fetching", "dir", dir, "remote", remote, "branch", branch)
+	cmd := exec.Command("git", args...)
+	cmd.Env = askpassEnv(token)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return strings.TrimSpace(string(output)), fmt.Errorf("git fetch failed: %s (%s)", err.Error(), strings.TrimSpace(string(output)))
+	}
+	return strings.TrimSpace(string(output)), nil
+}
+
 func (g *Git) Push(token gitlab.Token, dir string, branch string) error {
 	if !isGitRepo(dir) {
 		return fmt.Errorf("unable to push, %s is not a git repo", dir)

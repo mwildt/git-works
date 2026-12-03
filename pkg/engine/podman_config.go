@@ -42,6 +42,7 @@ func defaultPodmanConfig() podmanEngineConfig {
 				"OPENCODE_SERVER_PASSWORD": "{{.oc_password}}",
 				"OPENCODE_FLAVOUR":         "{{.oc_flavour}}",
 				"GITLAB_TOKEN":             "{{.config_gitlab_token}}",
+				"GW_MCP_KEY":               "{{.gw_mcp_key}}",
 			},
 		},
 		"vscode": {
@@ -105,6 +106,9 @@ func templateData(workload Workload) map[string]string {
 	// Aliase immer setzen (ggf. leer), damit Templates mit missingkey=error
 	// gegen leere Werte rendern statt zu fehlschlagen.
 	data["flavour"] = data["oc_flavour"]
+	if _, ok := data["gw_mcp_key"]; !ok {
+		data["gw_mcp_key"] = ""
+	}
 	if data["workload_id"] == "" {
 		data["workload_id"] = workload.Id.String()
 	}
