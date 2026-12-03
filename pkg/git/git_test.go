@@ -42,6 +42,8 @@ func setupRemoteAndClone(t *testing.T) (origin string, work string) {
 
 	work = filepath.Join(base, "work")
 	runGit(t, base, "clone", origin, work)
+	runGit(t, work, "config", "user.email", "test@example.com")
+	runGit(t, work, "config", "user.name", "test")
 	return origin, work
 }
 
