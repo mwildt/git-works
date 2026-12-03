@@ -228,26 +228,26 @@ customElements.define('gw-workspace-project', class extends LitElement {
             </gw-row-footer>
 
             ${(() => {
-                const additional = (this.status.worktrees || []).filter(w => w.relative && w.relative !== '.');
+                const additional = (this.status.worktrees || []).filter(w => (w.relative || '.') !== '.');
                 return additional.length > 0 ? html`
                 <div class="worktrees">
                     <div class="worktrees-title">Worktrees</div>
                     <ul class="worktree-list">
                         ${additional.map(worktree => html`
                             <li class="worktree-item">
-                                <span class="worktree-path" title=${worktree.path}>${worktree.relative}</span>
+                                <span class="worktree-path" title=${worktree.path}>${worktree.relative || worktree.path}</span>
                                 ${worktree.branch ? html`<gw-badge>${worktree.branch}</gw-badge>` : undefined}
                                 ${worktree.commit ? html`<span class="worktree-commit">${worktree.commit.substring(0, 7)}</span>` : undefined}
                                 <span class="project-actions">
                                     <span class="download">
-                                        <gw-button small icon="download" @click=${(e) => this.toggleDownload(e, worktree.relative)}>Download&nbsp;<gw-icon name="angle-down"></gw-icon></gw-button>
-                                        ${this.showDownload && this.downloadWorktree === worktree.relative ? html`
+                                        <gw-button small icon="download" @click=${(e) => this.toggleDownload(e, worktree.relative || '')}>Download&nbsp;<gw-icon name="angle-down"></gw-icon></gw-button>
+                                        ${this.showDownload && this.downloadWorktree === (worktree.relative || '') ? html`
                                             <div class="download-menu">
-                                                <button class="download-item" @click=${() => this.download('zip', worktree.relative)}>Als ZIP herunterladen</button>
-                                                <button class="download-item" @click=${() => this.download('patch', worktree.relative)}>Git-Patch (Commits + Arbeitsstand)</button>
+                                                <button class="download-item" @click=${() => this.download('zip', worktree.relative || '')}>Als ZIP herunterladen</button>
+                                                <button class="download-item" @click=${() => this.download('patch', worktree.relative || '')}>Git-Patch (Commits + Arbeitsstand)</button>
                                             </div>` : undefined}
                                     </span>
-                                    <gw-button small icon="code-branch" @click=${() => this.openGit(worktree.relative)}>Git</gw-button>
+                                    <gw-button small icon="code-branch" @click=${() => this.openGit(worktree.relative || '')}>Git</gw-button>
                                 </span>
                             </li>`)}
                     </ul>
