@@ -35,13 +35,13 @@ relative paths are guaranteed to work inside the containers.
   - Port: 4096
   - Workspace in `/workspace`
 
-## SLES-BCI Images (`sles/`)
+## SLES-BCI Images (`podman/sles/`)
 
 SLES-BCI-Varianten aller Images für SLES-basierte Zielumgebungen (z. B. `build:sles*` in `build.sh`):
 
-- `sles/Containerfile` – Anwendungs-Image, Builder `registry.suse.com/bci/golang:1.27`, Runtime `registry.suse.com/bci/bci-base:15.7` (zypper + freies SLE_BCI-Repo, git wird installiert)
-- `sles/opencode/Containerfile` – OpenCode auf `registry.suse.com/bci/nodejs:24`
-- `sles/vscode/Containerfile` – code-server via npm auf `registry.suse.com/bci/nodejs:24`
+- `podman/sles/Containerfile` – Anwendungs-Image, Builder `registry.suse.com/bci/golang:1.27`, Runtime `registry.suse.com/bci/bci-base:15.7` (zypper + freies SLE_BCI-Repo, git wird installiert)
+- `podman/sles/opencode/Containerfile` – OpenCode auf `registry.suse.com/bci/nodejs:24`
+- `podman/sles/vscode/Containerfile` – code-server via npm auf `registry.suse.com/bci/nodejs:24`
 
 Flavours für die Workload-Images (je `Containerfile.<flavour>`, layern auf dem gebauten SLES-Basis-Image via `ARG BASE_IMAGE`):
 

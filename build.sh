@@ -218,7 +218,7 @@ SLES_OPENCODE_IMAGE_NAME="git-works-opencode-sles"
 
 # Build the SLES-BCI app image
 build_sles_app() {
-    docker_build "sles/Containerfile" "$SLES_IMAGE_NAME"
+    docker_build "podman/sles/Containerfile" "$SLES_IMAGE_NAME"
     log_info "Successfully built ${REGISTRY}/${SLES_IMAGE_NAME}:${TAG}"
 }
 
@@ -237,20 +237,20 @@ build_sles_flavour() {
 
 # Build the SLES-BCI OpenCode image (base + flavours)
 build_sles_opencode() {
-    docker_build "sles/opencode/Containerfile" "$SLES_OPENCODE_IMAGE_NAME"
+    docker_build "podman/sles/opencode/Containerfile" "$SLES_OPENCODE_IMAGE_NAME"
     log_info "Successfully built ${REGISTRY}/${SLES_OPENCODE_IMAGE_NAME}:${TAG}"
-    build_sles_flavour "sles/opencode/Containerfile.node24" "${SLES_OPENCODE_IMAGE_NAME}-node24" "$SLES_OPENCODE_IMAGE_NAME"
-    build_sles_flavour "sles/opencode/Containerfile.python" "${SLES_OPENCODE_IMAGE_NAME}-python" "$SLES_OPENCODE_IMAGE_NAME"
-    build_sles_flavour "sles/opencode/Containerfile.jdk25" "${SLES_OPENCODE_IMAGE_NAME}-jdk25" "$SLES_OPENCODE_IMAGE_NAME"
+    build_sles_flavour "podman/sles/opencode/Containerfile.node24" "${SLES_OPENCODE_IMAGE_NAME}-node24" "$SLES_OPENCODE_IMAGE_NAME"
+    build_sles_flavour "podman/sles/opencode/Containerfile.python" "${SLES_OPENCODE_IMAGE_NAME}-python" "$SLES_OPENCODE_IMAGE_NAME"
+    build_sles_flavour "podman/sles/opencode/Containerfile.jdk25" "${SLES_OPENCODE_IMAGE_NAME}-jdk25" "$SLES_OPENCODE_IMAGE_NAME"
 }
 
 # Build the SLES-BCI VSCode image (base + flavours)
 build_sles_vscode() {
-    docker_build "sles/vscode/Containerfile" "$SLES_VSCODE_IMAGE_NAME"
+    docker_build "podman/sles/vscode/Containerfile" "$SLES_VSCODE_IMAGE_NAME"
     log_info "Successfully built ${REGISTRY}/${SLES_VSCODE_IMAGE_NAME}:${TAG}"
-    build_sles_flavour "sles/vscode/Containerfile.node24" "${SLES_VSCODE_IMAGE_NAME}-node24" "$SLES_VSCODE_IMAGE_NAME"
-    build_sles_flavour "sles/vscode/Containerfile.python" "${SLES_VSCODE_IMAGE_NAME}-python" "$SLES_VSCODE_IMAGE_NAME"
-    build_sles_flavour "sles/vscode/Containerfile.jdk25" "${SLES_VSCODE_IMAGE_NAME}-jdk25" "$SLES_VSCODE_IMAGE_NAME"
+    build_sles_flavour "podman/sles/vscode/Containerfile.node24" "${SLES_VSCODE_IMAGE_NAME}-node24" "$SLES_VSCODE_IMAGE_NAME"
+    build_sles_flavour "podman/sles/vscode/Containerfile.python" "${SLES_VSCODE_IMAGE_NAME}-python" "$SLES_VSCODE_IMAGE_NAME"
+    build_sles_flavour "podman/sles/vscode/Containerfile.jdk25" "${SLES_VSCODE_IMAGE_NAME}-jdk25" "$SLES_VSCODE_IMAGE_NAME"
 }
 
 # Build all SLES-BCI images
