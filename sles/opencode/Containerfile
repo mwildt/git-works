@@ -1,0 +1,45 @@
+# SLES-BCI-Variante des OpenCode-Workload-Images
+# Basis: offizielles SLE BCI Node.js 24 (nodejs 24 + npm + git enthalten)
+FROM registry.suse.com/bci/nodejs:24
+
+RUN npm install -g @opencode/cli
+
+# Git-Version pruefen (>= 2.36) und Worktree-Support mit relativem -C dir verifizieren
+RUN v=$(git --version | sed 's/git version //') && \
+    echo "git version: $v" && \
+    test "$(echo "$v" | awk -F. '{ if ($1 > 2 || ($1 == 2 && $2 >= 36)) print "yes"; else print "no" }')" = "yes" && \
+    test "$(node --version | cut -d. -f1)" = "v24" && \
+    d=$(mktemp -d) && cd "$d" && git init -q -b main repo && \
+    git -C repo -c user.email=ci@example.com -c user.name=ci -c commit.gpgsign=false commit -q --allow-empty -m init && \
+    git -C repo worktree add -q -b wt ../repo-wt && \
+    git -C repo worktree list --porcelain | grep -q '^worktree ' && \
+    cd / && rm -rf "$d"
+
+# Globaler Git-Hook
+RUN mkdir -p /etc/git-hooks \
+    && printf '%s\n' \
+       '#!/bin/sh' \
+       'grep -qi "^Co-authored-by: OpenCode <" "$1" && exit 0' \
+       'printf "\nCo-authored-by: OpenCode <opencode@opencode.opencode>\n" >> "$1"' \
+       > /etc/git-hooks/prepare-commit-msg \
+    && chmod +x /etc/git-hooks/prepare-commit-msg
+
+# Git-Konfiguration per ENV
+ENV GIT_CONFIG_COUNT=1 \
+    GIT_CONFIG_KEY_0=core.hooksPath \
+    GIT_CONFIG_VALUE_0=/etc/git-hooks
+
+# OpenCode-Verzeichnisse
+RUN mkdir -p /home/node/.local/share/opencode \
+             /home/node/.local/state/opencode \
+             /home/node/.cache/opencode \
+             /home/node/.config/opencode \
+    && chown -R node:node /home/node
+
+USER node
+WORKDIR /workspace
+
+EXPOSE 4096
+
+ENTRYPOINT ["opencode"]
+CMD ["serve", "--hostname", "0.0.0.0", "--port", "4096"]

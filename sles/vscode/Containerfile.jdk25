@@ -1,0 +1,13 @@
+# Flavour: VSCode/code-server (SLES) + Java JDK 25
+# Basis-Image muss zuerst gebaut sein (build.sh build:sles:vscode oder ghcr-Image vorhanden)
+ARG BASE_IMAGE=ghcr.io/mwildt/git-works-vscode-sles:latest
+FROM registry.suse.com/bci/openjdk-devel:25 AS jdk25
+FROM ${BASE_IMAGE}
+
+USER root
+COPY --from=jdk25 /usr/lib64/jvm /usr/lib64/jvm
+ENV JAVA_HOME=/usr/lib64/jvm/java-25-openjdk
+ENV PATH=${JAVA_HOME}/bin:${PATH}
+RUN test -d "${JAVA_HOME}" && java -version
+
+USER node

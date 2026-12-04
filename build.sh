@@ -44,6 +44,11 @@ Commands:
   build:app          Build the standard application image
   build:vscode       Build the VSCode/Podman image
   build:opencode     Build the OpenCode image
+  build:sles         Build all SLES-BCI images (app, opencode + flavours, vscode + flavours)
+  build:sles:app     Build the SLES-BCI application image
+  build:sles:opencode  Build the SLES-BCI OpenCode image (base + node24/python/jdk25 flavours)
+  build:sles:vscode  Build the SLES-BCI VSCode image (base + node24/python/jdk25 flavours)
+  push:sles          Push all SLES-BCI images to registry
   push               Push all images to registry
   push:app           Push the standard application image
   push:vscode        Push the VSCode/Podman image
@@ -205,6 +210,56 @@ build_opencode() {
     log_info "Successfully built ${REGISTRY}/${OPENCODE_IMAGE_NAME}:${TAG}"
 }
 
+# ---- SLES BCI variants ----
+
+SLES_IMAGE_NAME="git-works-sles"
+SLES_VSCODE_IMAGE_NAME="git-works-vscode-sles"
+SLES_OPENCODE_IMAGE_NAME="git-works-opencode-sles"
+
+# Build the SLES-BCI app image
+build_sles_app() {
+    docker_build "sles/Containerfile" "$SLES_IMAGE_NAME"
+    log_info "Successfully built ${REGISTRY}/${SLES_IMAGE_NAME}:${TAG}"
+}
+
+# Build one SLES workload flavour (base image must exist locally)
+build_sles_flavour() {
+    local dockerfile="$1"
+    local image_name="$2"
+    local base_image="$3"
+    docker build "${PLATFORM_ARGS[@]}" "${BUILD_ARGS[@]}" \
+        --build-arg "BASE_IMAGE=${REGISTRY}/${base_image}:${TAG}" \
+        -t "${REGISTRY}/${image_name}:${TAG}" \
+        -f "$dockerfile" \
+        .
+    log_info "Successfully built ${REGISTRY}/${image_name}:${TAG} from ${dockerfile}"
+}
+
+# Build the SLES-BCI OpenCode image (base + flavours)
+build_sles_opencode() {
+    docker_build "sles/opencode/Containerfile" "$SLES_OPENCODE_IMAGE_NAME"
+    log_info "Successfully built ${REGISTRY}/${SLES_OPENCODE_IMAGE_NAME}:${TAG}"
+    build_sles_flavour "sles/opencode/Containerfile.node24" "${SLES_OPENCODE_IMAGE_NAME}-node24" "$SLES_OPENCODE_IMAGE_NAME"
+    build_sles_flavour "sles/opencode/Containerfile.python" "${SLES_OPENCODE_IMAGE_NAME}-python" "$SLES_OPENCODE_IMAGE_NAME"
+    build_sles_flavour "sles/opencode/Containerfile.jdk25" "${SLES_OPENCODE_IMAGE_NAME}-jdk25" "$SLES_OPENCODE_IMAGE_NAME"
+}
+
+# Build the SLES-BCI VSCode image (base + flavours)
+build_sles_vscode() {
+    docker_build "sles/vscode/Containerfile" "$SLES_VSCODE_IMAGE_NAME"
+    log_info "Successfully built ${REGISTRY}/${SLES_VSCODE_IMAGE_NAME}:${TAG}"
+    build_sles_flavour "sles/vscode/Containerfile.node24" "${SLES_VSCODE_IMAGE_NAME}-node24" "$SLES_VSCODE_IMAGE_NAME"
+    build_sles_flavour "sles/vscode/Containerfile.python" "${SLES_VSCODE_IMAGE_NAME}-python" "$SLES_VSCODE_IMAGE_NAME"
+    build_sles_flavour "sles/vscode/Containerfile.jdk25" "${SLES_VSCODE_IMAGE_NAME}-jdk25" "$SLES_VSCODE_IMAGE_NAME"
+}
+
+# Build all SLES-BCI images
+build_sles() {
+    build_sles_app
+    build_sles_opencode
+    build_sles_vscode
+}
+
 # Push images
 push_images() {
     local images=("$@")
@@ -301,6 +356,19 @@ case "$COMMAND" in
     build:opencode)
         build_opencode
         ;;
+    build:sles)
+        log_info "Building all SLES-BCI images with tag: ${TAG}"
+        build_sles
+        ;;
+    build:sles:app)
+        build_sles_app
+        ;;
+    build:sles:opencode)
+        build_sles_opencode
+        ;;
+    build:sles:vscode)
+        build_sles_vscode
+        ;;
     push)
         log_info "Pushing all images with tag: ${TAG}"
         push_images "$IMAGE_NAME" "$VSCODE_IMAGE_NAME" "$OPENCODE_IMAGE_NAME"
@@ -313,6 +381,11 @@ case "$COMMAND" in
         ;;
     push:opencode)
         push_images "$OPENCODE_IMAGE_NAME"
+        ;;
+    push:sles)
+        push_images "$SLES_IMAGE_NAME" \
+            "${SLES_OPENCODE_IMAGE_NAME}" "${SLES_OPENCODE_IMAGE_NAME}-node24" "${SLES_OPENCODE_IMAGE_NAME}-python" "${SLES_OPENCODE_IMAGE_NAME}-jdk25" \
+            "${SLES_VSCODE_IMAGE_NAME}" "${SLES_VSCODE_IMAGE_NAME}-node24" "${SLES_VSCODE_IMAGE_NAME}-python" "${SLES_VSCODE_IMAGE_NAME}-jdk25"
         ;;
     clean)
         log_info "Cleaning all images with tag: ${TAG}"
