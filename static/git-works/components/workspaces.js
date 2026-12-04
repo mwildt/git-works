@@ -94,6 +94,27 @@ customElements.define('gw-workspaces', class extends LitElement {
     };
 
     static styles = css`
+        .workspace-line {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: nowrap;
+            min-width: 0;
+            overflow: hidden;
+        }
+        .workspace-line h3 {
+            margin: 0;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .workspace-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
         .confirm-actions {
             display: flex;
             gap: 8px;
@@ -123,13 +144,19 @@ customElements.define('gw-workspaces', class extends LitElement {
             <div>
                 ${this.workspaces.map(workspace => html`
                     <gw-row>
-                        <h3><a href="#/workspace?workspaceId=${workspace.id}" @click=${()=> {
-                                router.go('/user/workspace', {workspaceId: workspace.id});
-                        }}>${workspace.name}</a></h3>
-                        <small>Erstellt von ${workspace.owner} | erstellt am ${workspace.created} | ${workspace.id}
-                            | <gw-action @click="${() => this.fork(workspace)}">Fork</gw-action>
-                            ${workspace.access === 'read' ? html` | <strong>Nur Lesezugriff</strong>` : html` | <gw-action @click="${() => this.confirmDelete = workspace}">Entfernen</gw-action>`}
-                        </small>
+                        <gw-row-footer>
+                            <div class="workspace-line">
+                                <h3><a href='#/workspace?workspaceId=${workspace.id}' @click=${()=> {
+                                        router.go('/user/workspace', {workspaceId: workspace.id});
+                                }}>${workspace.name}</a></h3>
+                                <small>Erstellt von ${workspace.owner} | erstellt am ${workspace.created} | ${workspace.id}</small>
+                                ${workspace.access === 'read' ? html`<gw-badge warn>Nur Lesezugriff</gw-badge>` : undefined}
+                            </div>
+                            <div slot="actions" class="workspace-actions">
+                                <gw-button small icon="code-branch" @click=${() => this.fork(workspace)}>Fork</gw-button>
+                                ${workspace.access === 'read' ? undefined : html`<gw-button small danger icon="trash" @click=${() => this.confirmDelete = workspace}>Löschen</gw-button>`}
+                            </div>
+                        </gw-row-footer>
                     </gw-row>
                 `)}
             </div>
