@@ -76,3 +76,60 @@ customElements.define('gw-selectable', class extends LitElement {
         `;
     }
 });
+
+customElements.define('gw-selectable-list', class extends LitElement {
+
+    static styles = css`
+        :host {
+            display: block;
+            max-height: 200px;
+            overflow-y: auto;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            margin: 8px 0;
+        }
+
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #c1c1c1;
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #a1a1a1;
+        }
+    `;
+
+    render() {
+        return html`
+           <slot></slot>
+        `;
+    }
+});
+
+customElements.define('gw-empty', class extends LitElement {
+
+    static styles = css`
+        :host {
+            display: block;
+            padding: 16px;
+            color: #999;
+            font-size: 14px;
+            text-align: center;
+        }
+    `;
+
+    render() {
+        return html`
+           <slot></slot>
+        `;
+    }
+});

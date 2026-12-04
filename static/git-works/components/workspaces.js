@@ -1,8 +1,11 @@
-import { LitElement, html, css } from '../lit.js';
+import { LitElement, html } from '../lit.js';
 import './atomic/button.js';
 import './atomic/error-message.js';
 import './atomic/input.js';
 import './atomic/selectable.js';
+import './atomic/row.js';
+import './atomic/badge.js';
+import './atomic/actions.js';
 import './commit-form.js';
 import {router} from './router.js'
 
@@ -34,7 +37,7 @@ customElements.define('gw-create-workspace', class extends LitElement {
                 </gw-input>
                 <p>Ohne Angabe wird ein zufälliger Name erzeugt.</p>
                 <h4>OpenCode-Flavour wählen</h4>
-                <div class="selectable-list">
+                <gw-selectable-list>
                     ${this.flavours.map(flavour => html`
                         <gw-selectable
                             ?selected=${flavour === this.model.flavour}
@@ -43,11 +46,11 @@ customElements.define('gw-create-workspace', class extends LitElement {
                             <span slot="primary">${flavour}</span>
                         </gw-selectable>
                     `)}
-                </div>
-                <div class="actions">
+                </gw-selectable-list>
+                <gw-actions end>
                     <gw-button icon="plus" @click=${() => this.submit()}>Hinzufügen</gw-button>
                     <gw-button type="secondary" icon="xmark" @click=${() => this.model = undefined}>Abbrechen</gw-button>
-                </div>
+                </gw-actions>
             </gw-dialog>
         `;
     }
@@ -93,36 +96,6 @@ customElements.define('gw-workspaces', class extends LitElement {
         confirmDelete: {}
     };
 
-    static styles = css`
-        .workspace-line {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            flex-wrap: nowrap;
-            min-width: 0;
-            overflow: hidden;
-        }
-        .workspace-line h3 {
-            margin: 0;
-            font-weight: 600;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-        .workspace-actions {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            flex-shrink: 0;
-        }
-        .confirm-actions {
-            display: flex;
-            gap: 8px;
-            justify-content: flex-end;
-            margin-top: 16px;
-        }
-    `;
-
     constructor() {
         super();
         this.workspaces = []
@@ -145,14 +118,12 @@ customElements.define('gw-workspaces', class extends LitElement {
                 ${this.workspaces.map(workspace => html`
                     <gw-row>
                         <gw-row-footer>
-                            <div class="workspace-line">
-                                <h3><a href='#/workspace?workspaceId=${workspace.id}' @click=${()=> {
-                                        router.go('/user/workspace', {workspaceId: workspace.id});
-                                }}>${workspace.name}</a></h3>
-                                <small>Erstellt von ${workspace.owner} | erstellt am ${workspace.created} | ${workspace.id}</small>
-                                ${workspace.access === 'read' ? html`<gw-badge warn>Nur Lesezugriff</gw-badge>` : undefined}
-                            </div>
-                            <div slot="actions" class="workspace-actions">
+                            <h3 class="name"><a href='#/workspace?workspaceId=${workspace.id}' @click=${()=> {
+                                    router.go('/user/workspace', {workspaceId: workspace.id});
+                            }}>${workspace.name}</a></h3>
+                            <small>Erstellt von ${workspace.owner} | erstellt am ${workspace.created} | ${workspace.id}</small>
+                            ${workspace.access === 'read' ? html`<gw-badge warn>Nur Lesezugriff</gw-badge>` : undefined}
+                            <div slot="actions">
                                 <gw-button small icon="code-branch" @click=${() => this.fork(workspace)}>Fork</gw-button>
                                 ${workspace.access === 'read' ? undefined : html`<gw-button small danger icon="trash" @click=${() => this.confirmDelete = workspace}>Löschen</gw-button>`}
                             </div>
@@ -163,10 +134,10 @@ customElements.define('gw-workspaces', class extends LitElement {
             ${this.confirmDelete ? html`<gw-modal>
                 <h3>Workspace wirklich löschen?</h3>
                 <p>Der Workspace <strong>${this.confirmDelete.name}</strong> wird dauerhaft entfernt, inklusive aller Projekte und Workloads.</p>
-                <div class="confirm-actions">
+                <gw-actions end>
                     <gw-button danger icon="trash" @click=${() => this.delete(this.confirmDelete)}>Löschen</gw-button>
                     <gw-button type="secondary" icon="xmark" @click=${() => this.confirmDelete = null}>Abbrechen</gw-button>
-                </div>
+                </gw-actions>
             </gw-modal>` : undefined}
         `;
     }

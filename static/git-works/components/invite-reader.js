@@ -1,7 +1,10 @@
-import { LitElement, html, css } from '../lit.js';
+import { LitElement, html } from '../lit.js';
 import './atomic/button.js';
 import './atomic/input.js';
 import './atomic/selectable.js';
+import './atomic/actions.js';
+import './atomic/list.js';
+import './atomic/text.js';
 
 customElements.define('gw-invite-reader', class extends LitElement {
 
@@ -16,57 +19,6 @@ customElements.define('gw-invite-reader', class extends LitElement {
         loading: { type: Boolean },
     };
 
-    static styles = css`
-        :host {
-            display: inline-block;
-        }
-
-        .description {
-            color: #666;
-            font-size: 14px;
-            margin-bottom: 8px;
-            display: block;
-        }
-
-        .actions {
-            display: flex;
-            gap: 12px;
-            justify-content: flex-end;
-            margin-top: 24px;
-        }
-
-        .selectable-list {
-            max-height: 200px;
-            overflow-y: auto;
-            border: 1px solid #e0e0e0;
-            border-radius: 8px;
-            margin: 8px 0;
-        }
-
-        .no-results {
-            padding: 16px;
-            color: #999;
-            font-size: 14px;
-            text-align: center;
-        }
-
-        .reader-list {
-            list-style: none;
-            margin: 8px 0 0 0;
-            padding: 0;
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-        }
-
-        .reader-item {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            font-size: 14px;
-            padding: 6px 0;
-        }
-    `;
 
     constructor() {
         super();
@@ -85,7 +37,7 @@ customElements.define('gw-invite-reader', class extends LitElement {
             ${this.open ? html`
                 <gw-modal>
                     <h3>Lesende Nutzer einladen</h3>
-                    <span class="description">Mindestens 3 Zeichen eingeben, um in GitLab nach Nutzern zu suchen. Eingeladene Nutzer sehen den Workspace, k\u00f6nnen aber nichts \u00e4ndern.</span>
+                    <gw-hint>Mindestens 3 Zeichen eingeben, um in GitLab nach Nutzern zu suchen. Eingeladene Nutzer sehen den Workspace, k\u00f6nnen aber nichts \u00e4ndern.</gw-hint>
                     <gw-input
                         .value=${this.searchTerm}
                         placeholder="z.B. benutzername"
@@ -96,7 +48,7 @@ customElements.define('gw-invite-reader', class extends LitElement {
                     ${this.users === undefined
                         ? undefined
                         : html`
-                            <div class="selectable-list">
+                            <gw-selectable-list>
                                 ${this.users.map(user => html`
                                     <gw-selectable
                                         ?selected=${this.selectedUser?.username === user.username}
@@ -107,29 +59,29 @@ customElements.define('gw-invite-reader', class extends LitElement {
                                     </gw-selectable>
                                 `)}
                                 ${this.users.length === 0
-                                    ? html`<div class="no-results">Keine Nutzer gefunden</div>`
+                                    ? html`<gw-empty>Keine Nutzer gefunden</gw-empty>`
                                     : undefined}
-                            </div>
+                            </gw-selectable-list>
                         `}
                     ${this.selectedUser !== undefined ? html`
-                        <div class="actions">
+                        <gw-actions>
                             <gw-button primary icon="plus" @click=${() => this.invite()}>${this.selectedUser.username} einladen</gw-button>
-                        </div>
+                        </gw-actions>
                     ` : undefined}
                     <h4>Aktuelle lesende Nutzer</h4>
                     ${this.readers.length > 0 ? html`
-                        <ul class="reader-list">
+                        <gw-list>
                             ${this.readers.map(reader => html`
-                                <li class="reader-item">
+                                <li>
                                     <span>${reader}</span>
                                     <gw-button small danger icon="trash" @click=${() => this.remove(reader)}>Entziehen</gw-button>
                                 </li>
                             `)}
-                        </ul>
-                    ` : html`<span class="description">Bisher hat niemand Lesezugriff.</span>`}
-                    <div class="actions">
+                        </gw-list>
+                    ` : html`<gw-hint>Bisher hat niemand Lesezugriff.</gw-hint>`}
+                    <gw-actions end>
                         <gw-button type="secondary" icon="xmark" @click=${() => this.close()}>Schlie\u00dfen</gw-button>
-                    </div>
+                    </gw-actions>
                 </gw-modal>
             ` : undefined}
         `;

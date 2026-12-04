@@ -1,7 +1,10 @@
-import { LitElement, html, css } from '../lit.js';
+import { LitElement, html } from '../lit.js';
 import './atomic/button.js';
 import './atomic/input.js';
 import './atomic/error-message.js';
+import './atomic/actions.js';
+import './atomic/list.js';
+import './atomic/text.js';
 
 customElements.define('gw-project-git', class extends LitElement {
 
@@ -16,43 +19,6 @@ customElements.define('gw-project-git', class extends LitElement {
         commitError: { }
     };
 
-    static styles = css`
-        :host {
-            display: block;
-        }
-
-        .commit-form {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            padding: 12px;
-            margin: 8px 0;
-        }
-
-        .commit-form-actions {
-            display: flex;
-            justify-content: flex-end;
-            gap: 8px;
-            align-items: center;
-        }
-
-        .commit-error {
-            color: #c62828;
-            font-size: 13px;
-        }
-
-        .remove-btn {
-            color: #f44336;
-            cursor: pointer;
-            font-size: 12px;
-            text-decoration: underline;
-            transition: color 0.2s ease;
-        }
-
-        .remove-btn:hover {
-            color: #d32f2f;
-        }
-    `;
 
     constructor() {
         super();
@@ -81,7 +47,7 @@ customElements.define('gw-project-git', class extends LitElement {
             <h4>${this.project.path}</h4>
 
             ${this.error
-                    ? html`<span class="commit-error">${this.error}</span>`
+                    ? html`<gw-error>${this.error}</gw-error>`
                     : undefined}
 
             <div>
@@ -94,13 +60,13 @@ customElements.define('gw-project-git', class extends LitElement {
                 ${commits.length > 0 
                     ? html`
                         <h4>Vorhandene Commits</h4>
-                        <ul class="commit-list">
-                            ${commits.map(commit => html`<li class="commit-item">
-                                <span class="commit-short">${commit.short}</span>
+                        <gw-list>
+                            ${commits.map(commit => html`<li>
+                                <gw-mono>${commit.short}</gw-mono>
                                 <span>${commit.author}</span>
                                 <span>${commit.message}</span>
                             </li>`)}
-                        </ul>
+                        </gw-list>
                     `
                     : undefined}
                 
@@ -113,7 +79,7 @@ customElements.define('gw-project-git', class extends LitElement {
 
             </div>
             
-            <div class="actions">
+            <gw-actions end>
 
                 ${commits.length > 0 ? html`<gw-button primary icon="upload" @click=${() => this.handlePush()}>Push</gw-button>` : undefined}
                 ${this.commitMessage.length > 0 ? html`<gw-button primary icon="check" @click=${() => this.handleCommit()}>Commit</gw-button>` : undefined}
@@ -121,7 +87,7 @@ customElements.define('gw-project-git', class extends LitElement {
                 
                 <gw-button type="secondary" icon="xmark" @click=${() => this.cancel()}>Abbrechen</gw-button>
                 
-            </div>
+            </gw-actions>
         `;
     }
 
