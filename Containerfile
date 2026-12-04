@@ -34,6 +34,17 @@ RUN apk add --no-cache \
     wget \
     && update-ca-certificates
 
+# Git-Version pruefen und Worktree-Support (auch mit relativem -C dir) verifizieren:
+# git worktree list --porcelain braucht >= 2.7, wir fordern >= 2.36.
+RUN v=$(git --version | sed 's/git version //') && \
+    echo "git version: $v" && \
+    test "$(echo "$v" | awk -F. '{ if ($1 > 2 || ($1 == 2 && $2 >= 36)) print "yes"; else print "no" }')" = "yes" && \
+    d=$(mktemp -d) && cd "$d" && git init -q -b main repo && \
+    git -C repo -c user.email=ci@example.com -c user.name=ci -c commit.gpgsign=false commit -q --allow-empty -m init && \
+    git -C repo worktree add -q -b wt ../repo-wt && \
+    git -C repo worktree list --porcelain | grep -q '^worktree ' && \
+    cd / && rm -rf "$d"
+
 # Create non-root user
 RUN addgroup -g 1001 -S appuser && \
     adduser -S -u 1001 -G appuser appuser

@@ -4,6 +4,10 @@ This directory contains build scripts for creating container images for git-work
 
 ## Available Images
 
+All images install/verify **git >= 2.36** at build time and run a smoke test
+(`git -C <relative-dir> worktree add` + `worktree list --porcelain`), so worktree
+operations with relative directories are guaranteed to work inside the containers.
+
 ### Standard Application Image (`Containerfile`)
 - Based on: `alpine:3.20`
 - Contains: The compiled git-works application
