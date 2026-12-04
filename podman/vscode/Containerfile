@@ -1,23 +1,28 @@
-FROM codercom/code-server:latest
+FROM docker.io/library/node:24-trixie
 
-# Git explizit sicherstellen (Worktrees mit relativen Pfaden brauchen git >= 2.48;
-# Ubuntu noble liefert nur 2.43 -> offizielles git-core PPA)
-RUN if command -v apt-get >/dev/null 2>&1; then \
-        apt-get update && apt-get install -y --no-install-recommends software-properties-common ca-certificates && \
-        add-apt-repository -y ppa:git-core/ppa && \
-        apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*; \
-    elif command -v apk >/dev/null 2>&1; then \
-        apk add --no-cache git ca-certificates; \
-    else \
-        echo "no supported package manager found" && exit 1; \
-    fi
+# Git >= 2.48 fuer Worktrees mit relativen Pfaden (trixie selbst: 2.47 -> backports)
+RUN echo "deb http://deb.debian.org/debian trixie-backports main" > /etc/apt/sources.list.d/backports.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends -t trixie-backports git ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# code-server als offizielles Release-Tarball (npm-Paket braucht node-gyp/Build-Tools)
+RUN set -eux; \
+    v=$(curl -fsSL https://api.github.com/repos/coder/code-server/releases/latest | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p'); \
+    echo "code-server version: $v"; \
+    curl -fsSL "https://github.com/coder/code-server/releases/download/v${v}/code-server-${v}-linux-amd64.tar.gz" -o /tmp/code-server.tgz; \
+    mkdir -p /opt/code-server && tar -xzf /tmp/code-server.tgz -C /opt/code-server --strip-components=1; \
+    ln -sf /opt/code-server/bin/code-server /usr/local/bin/code-server; \
+    rm /tmp/code-server.tgz; \
+    code-server --version
 
 RUN git config --system worktree.useRelativePaths true
 
 # Git-Version pruefen (>= 2.48) und Worktree-Support mit relativem -C dir verifizieren
 RUN v=$(git --version | sed 's/git version //') && \
     echo "git version: $v" && \
-    test "$(echo "$v" | awk -F. '{ if ($1 > 2 || ($1 == 2 && $2 >= 48)) print "yes"; else print "no" }')" = "yes" && \
+    major=${v%%.*} && minor=$(echo "$v" | cut -d. -f2) && \
+    test "$major" -gt 2 -o \( "$major" -eq 2 -a "$minor" -ge 48 \) && \
     d=$(mktemp -d) && cd "$d" && git init -q -b main repo && \
     git -C repo -c user.email=ci@example.com -c user.name=ci -c commit.gpgsign=false commit -q --allow-empty -m init && \
     git -C repo worktree add -q -b wt ../repo-wt && \
@@ -25,3 +30,14 @@ RUN v=$(git --version | sed 's/git version //') && \
     grep -q 'gitdir: \.\.' repo-wt/.git && \
     git -C repo-wt status --porcelain >/dev/null && \
     cd / && rm -rf "$d"
+
+RUN mkdir -p /home/node/.local/share/code-server /home/node/.config/code-server \
+    && chown -R node:node /home/node
+
+USER node
+WORKDIR /workspace
+
+EXPOSE 8080
+
+ENTRYPOINT ["code-server"]
+CMD ["--bind-addr", "0.0.0.0:8080", "--auth", "password", "/workspace"]

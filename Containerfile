@@ -40,7 +40,8 @@ RUN git config --system worktree.useRelativePaths true
 # git worktree list --porcelain braucht >= 2.7, wir fordern >= 2.48.
 RUN v=$(git --version | sed 's/git version //') && \
     echo "git version: $v" && \
-    test "$(echo "$v" | awk -F. '{ if ($1 > 2 || ($1 == 2 && $2 >= 48)) print "yes"; else print "no" }')" = "yes" && \
+    major=${v%%.*} && minor=$(echo "$v" | cut -d. -f2) && \
+    test "$major" -gt 2 -o \( "$major" -eq 2 -a "$minor" -ge 48 \) && \
     d=$(mktemp -d) && cd "$d" && git init -q -b main repo && \
     git -C repo -c user.email=ci@example.com -c user.name=ci -c commit.gpgsign=false commit -q --allow-empty -m init && \
     git -C repo worktree add -q -b wt ../repo-wt && \
