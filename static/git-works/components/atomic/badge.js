@@ -44,3 +44,21 @@ customElements.define('gw-badge', class extends LitElement {
         `;
     }
 });
+
+customElements.define('gw-badges', class extends LitElement {
+
+    static styles = css`
+        :host {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+    `;
+
+    render() {
+        return html`
+           <slot></slot>
+        `;
+    }
+});

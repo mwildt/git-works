@@ -1,7 +1,10 @@
-import { LitElement, html, css } from '../lit.js';
+import { LitElement, html } from '../lit.js';
 import './atomic/button.js';
 import './atomic/input.js';
 import './atomic/selectable.js';
+import './atomic/panel.js';
+import './atomic/actions.js';
+import './atomic/text.js';
 
 customElements.define('gw-add-project', class extends LitElement {
 
@@ -16,75 +19,6 @@ customElements.define('gw-add-project', class extends LitElement {
         loading: { type: Boolean },
     };
 
-    static styles = css`
-        :host {
-            display: block
-        }
-    
-        .section {
-            margin-bottom: 20px;
-        }
-
-        .description {
-            color: #666;
-            font-size: 14px;
-            margin-bottom: 8px;
-            display: block;
-        }
-
-        .actions {
-            display: flex;
-            gap: 12px;
-            margin-top: 24px;
-        }
-
-        .cancel-btn {
-            --button-type: secondary;
-        }
-
-        pre {
-            background-color: #f5f5f5;
-            padding: 12px;
-            border-radius: 8px;
-            overflow-x: auto;
-            font-size: 12px;
-            margin: 16px 0;
-            color: #333;
-        }
-
-        .no-results {
-            padding: 16px;
-            color: #999;
-            font-size: 14px;
-            text-align: center;
-        }
-
-        .selectable-list {
-            max-height: 200px;
-            overflow-y: auto;
-            border: 1px solid #e0e0e0;
-            border-radius: 8px;
-            margin: 8px 0;
-        }
-
-        .selectable-list::-webkit-scrollbar {
-            width: 8px;
-        }
-
-        .selectable-list::-webkit-scrollbar-track {
-            background: #f1f1f1;
-            border-radius: 4px;
-        }
-
-        .selectable-list::-webkit-scrollbar-thumb {
-            background: #c1c1c1;
-            border-radius: 4px;
-        }
-
-        .selectable-list::-webkit-scrollbar-thumb:hover {
-            background: #a1a1a1;
-        }
-    `;
 
     constructor() {
         super();
@@ -107,9 +41,9 @@ customElements.define('gw-add-project', class extends LitElement {
             <gw-modal>
                 <h3>Git-Projekt hinzufügen</h3>
                 
-                <div class="section">
+                <gw-section>
                     <h4>Gitlab Repository auswählen</h4>
-                    <span class="description">Mindestens 3 Zeichen eingeben, um in Gitlab zu suchen</span>
+                    <gw-hint>Mindestens 3 Zeichen eingeben, um in Gitlab zu suchen</gw-hint>
                     <gw-input 
                         .value=${this.searchTerm}
                         placeholder="z.B. my-project"
@@ -120,7 +54,7 @@ customElements.define('gw-add-project', class extends LitElement {
                     ${this.projects === undefined
                         ? undefined
                         : html`
-                            <div class="selectable-list">
+                            <gw-selectable-list>
                                 ${this.projects.map(project => html`
                                     <gw-selectable 
                                         ?selected=${project.id === this.model.project?.id}
@@ -131,19 +65,19 @@ customElements.define('gw-add-project', class extends LitElement {
                                     </gw-selectable>
                                 `)}
                                 ${this.projects.length === 0
-                                    ? html`<div class="no-results">Keine Projekte gefunden</div>`
+                                    ? html`<gw-empty>Keine Projekte gefunden</gw-empty>`
                                     : undefined}
-                            </div>
+                            </gw-selectable-list>
                             ${this.nextPage > 0
                                 ? html`<gw-button type="secondary" icon="angle-down" ?disabled=${this.loading} @click=${() => this.loadMore()}>Mehr laden</gw-button>`
                                 : undefined}
                         `}
-                </div>
+                </gw-section>
 
                 ${this.model.project !== undefined
                     ? html`
                         <h4>Source-Branch auswählen</h4>
-                        <div class="selectable-list">
+                        <gw-selectable-list>
                             ${this.branches && this.branches.map(branch => html`
                                 <gw-selectable 
                                     ?selected=${branch.name === this.model.branch?.name}
@@ -152,31 +86,31 @@ customElements.define('gw-add-project', class extends LitElement {
                                     <span slot="primary">${branch.name}</span>
                                 </gw-selectable>
                             `)}
-                        </div>
+                        </gw-selectable-list>
 
                         ${this.model.branch !== undefined
                             ? html`
-                        <div class="section">
+                        <gw-section>
                             <h4>Work-Branch festlegen</h4>
-                            <span class="description">Der Work-Branch wird nach dem Auschecken auf Basis von ${this.model.branch.name} neu angelegt; Pushes landen standardmäßig auf diesem Branch</span>
+                            <gw-hint>Der Work-Branch wird nach dem Auschecken auf Basis von ${this.model.branch.name} neu angelegt; Pushes landen standardmäßig auf diesem Branch</gw-hint>
                             <gw-input .value=${this.model.work_branch || ''} @input=${(e) => this.model = { ...this.model, work_branch: e.target.value }} >
                                 <span slot="label">Work-Branch</span>
                             </gw-input>
-                        </div>`
+                        </gw-section>`
                             : undefined}
 
-                        <div class="section">
+                        <gw-section>
                             <h4>Zielpfad festlegen</h4>
-                            <span class="description">Hier wird das Projekt ausgecheckt</span>
+                            <gw-hint>Hier wird das Projekt ausgecheckt</gw-hint>
                             <gw-input .value=${this.model.path || ''} @input=${(e) => this.model = { ...this.model, path: e.target.value }} >
                                 <span slot="label">Pfad</span>
                             </gw-input>
-                        </div>`
+                        </gw-section>`
                         : undefined}
-                <div class="actions">
+                <gw-actions>
                     <gw-button type="secondary" icon="xmark" @click=${() => this.model = undefined}>Abbrechen</gw-button>
                     ${this.valid() ? html`<gw-button primary icon="plus" @click=${() => this.submit()}>Hinzufügen</gw-button>` : undefined}
-                </div>
+                </gw-actions>
             </gw-modal>
         `;
     }

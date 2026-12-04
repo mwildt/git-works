@@ -56,3 +56,24 @@ customElements.define('gw-error-message', class extends LitElement {
         `;
     }
 });
+customElements.define('gw-alert', class extends LitElement {
+
+    static styles = css`
+        :host {
+            display: block;
+            background-color: #ffebee;
+            color: #c62828;
+            padding: 10px 14px;
+            border-radius: 8px;
+            font-size: 14px;
+            margin-bottom: 16px;
+            border-left: 4px solid #f44336;
+        }
+    `;
+
+    render() {
+        return html`
+           <slot></slot>
+        `;
+    }
+});

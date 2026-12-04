@@ -1,7 +1,10 @@
-import { LitElement, html, css } from '../lit.js';
+import { LitElement, html } from '../lit.js';
 import './atomic/button.js';
 import './atomic/input.js';
 import './atomic/error-message.js';
+import './atomic/panel.js';
+import './atomic/actions.js';
+import './atomic/text.js';
 
 customElements.define('gw-commit-form', class extends LitElement {
 
@@ -13,45 +16,6 @@ customElements.define('gw-commit-form', class extends LitElement {
         commitError: { }
     };
 
-    static styles = css`
-        :host {
-            display: block;
-        }
-
-        .commit-form {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            padding: 12px;
-            margin: 8px 0;
-            background-color: #f9f9f9;
-            border-radius: 8px;
-        }
-
-        .commit-form-actions {
-            display: flex;
-            justify-content: flex-end;
-            gap: 8px;
-            align-items: center;
-        }
-
-        .commit-error {
-            color: #c62828;
-            font-size: 13px;
-        }
-
-        .remove-btn {
-            color: #f44336;
-            cursor: pointer;
-            font-size: 12px;
-            text-decoration: underline;
-            transition: color 0.2s ease;
-        }
-
-        .remove-btn:hover {
-            color: #d32f2f;
-        }
-    `;
 
     constructor() {
         super();
@@ -66,7 +30,7 @@ customElements.define('gw-commit-form', class extends LitElement {
         if (!this.project) return undefined;
 
         return html`
-            <div class="commit-form">
+            <gw-panel>
                 <gw-input
                     placeholder="Commit Message" .value=${this.commitMessage}
                     @change=${e => this.commitMessage = e.detail.value}
@@ -76,9 +40,9 @@ customElements.define('gw-commit-form', class extends LitElement {
                     @change=${e => this.commitBranch = e.detail.value}
                 ></gw-input>
                 ${this.commitError
-                    ? html`<span class="commit-error">${this.commitError}</span>`
+                    ? html`<gw-error>${this.commitError}</gw-error>`
                     : undefined}
-                <div class="commit-form-actions">
+                <gw-actions end>
                     <gw-button
                         icon="check"
                         .disabled=${this.committing || !this.commitMessage}
@@ -89,12 +53,9 @@ customElements.define('gw-commit-form', class extends LitElement {
                         .disabled=${this.committing}
                         @click=${() => this.dispatchPush()}
                     >${this.committing ? 'Pushe...' : 'Push'}</gw-button>
-                    <span
-                        class="remove-btn"
-                        @click=${() => this.dispatchCancel()}
-                    >Abbrechen</span>
-                </div>
-            </div>
+                    <gw-button type="secondary" icon="xmark" @click=${() => this.dispatchCancel()}>Abbrechen</gw-button>
+                </gw-actions>
+            </gw-panel>
         `;
     }
 

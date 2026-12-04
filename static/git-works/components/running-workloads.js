@@ -1,4 +1,4 @@
-import { LitElement, html, css } from '../lit.js';
+import { LitElement, html } from '../lit.js';
 import './atomic/badge.js';
 
 customElements.define('gw-running-workloads', class extends LitElement {
@@ -6,15 +6,6 @@ customElements.define('gw-running-workloads', class extends LitElement {
     static properties = {
         count: { type: Number },
     };
-
-    static styles = css`
-        :host {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            font-weight: 600;
-        }
-    `;
 
     constructor() {
         super();

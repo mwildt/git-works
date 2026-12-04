@@ -1,4 +1,4 @@
-import { LitElement, html, css } from '../lit.js';
+import { LitElement, html } from '../lit.js';
 import './atomic/button.js';
 import './atomic/input.js';
 import './atomic/selectable.js';
@@ -8,9 +8,6 @@ customElements.define('gw-profile', class extends LitElement {
     static properties = {
         user: {}
     };
-
-    static styles = css`
-    `;
 
     constructor() {
         super();
