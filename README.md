@@ -26,6 +26,25 @@ docker run -p 8080:8080 -v git-works-data:/data git-works
 
 Der Opencode-Container wird über `opencode.containerfile` gebaut.
 
+## Konfigurationsdatei (`config.yml`)
+
+Alternativ (oder ergänzend) zu den Umgebungsvariablen kann die Konfiguration in einer YAML-Datei gepflegt werden. Der Pfad wird über `CONFIG_FILE` gesetzt (Default: `config.yml` im Arbeitsverzeichnis). Fehlt die Datei, greifen nur Env-Variablen und Defaults; ist sie vorhanden, aber fehlerhaft, beendet sich der Server mit einer Fehlermeldung.
+
+Die Datei ist ein flaches Mapping der Env-Variablennamen auf Werte (Strings oder Skalare):
+
+```yaml
+SERVER_ADDRESS: "0.0.0.0:8080"
+DATA_DIR: /data
+WORKSPACE_START_PORT: 9000
+WORKLOAD_IDLE_TIMEOUT: 90m
+GITLAB_BASE_URL: https://gitlab.example.com
+OIDC_REDIRECT_URI: "${PUBLIC_BASE_URL}/api/auth/oidc/callback"
+```
+
+**Rangfolge:** Umgebungsvariable > `config.yml` > eingebauter Default. Eine gesetzte (nicht leere) Env-Variable überschreibt also immer den Wert aus der Datei.
+
+**Variablen:** Sowohl Env- als auch config.yml-Werte dürfen `$VAR` bzw. `${VAR}` enthalten. Die Auflösung erfolgt gegen die Prozessumgebung zuerst, danach gegen die Werte der config.yml; nicht gesetzte Variablen werden zu einem leeren String aufgelöst.
+
 ## Environment-Variablen
 
 ### Server

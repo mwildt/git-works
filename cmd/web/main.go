@@ -40,7 +40,7 @@ type configuration struct {
 }
 
 func assetVersion() string {
-	if v := strings.TrimSpace(os.Getenv("APP_VERSION")); v != "" {
+	if v := strings.TrimSpace(config.GetEnv("APP_VERSION", "")); v != "" {
 		return v
 	}
 	if out, err := exec.Command("git", "rev-parse", "--short", "HEAD").Output(); err == nil {
@@ -85,11 +85,15 @@ func registerWebUIRoutes(mux *http.ServeMux, version string) {
 func main() {
 	slog.SetLogLoggerLevel(slog.LevelDebug)
 
+	if err := config.LoadError(); err != nil {
+		log.Fatal(err)
+	}
+
 	appConfig := &configuration{
 		Host: config.GetEnv("SERVER_ADDRESS", "0.0.0.0:8080"),
 	}
-	appConfig.TLSCert = os.Getenv("TLS_CERT_FILE")
-	appConfig.TLSKey = os.Getenv("TLS_KEY_FILE")
+	appConfig.TLSCert = config.GetEnv("TLS_CERT_FILE", "")
+	appConfig.TLSKey = config.GetEnv("TLS_KEY_FILE", "")
 	appConfig.UseTLS = appConfig.TLSCert != "" && appConfig.TLSKey != ""
 
 	opencodeActions, err := actions.NewHttpActions(config.GetEnv("GITLAB_ACTIONS_FILE", "gitlab-http-actions.yml"))
@@ -98,14 +102,15 @@ func main() {
 	}
 
 	slog.Info("startup-info",
-		"SERVER_ADDRESS", os.Getenv("SERVER_ADDRESS"),
-		"DATA_DIR", os.Getenv("DATA_DIR"),
-		"GITLAB_ACTIONS_FILE", os.Getenv("GITLAB_ACTIONS_FILE"),
-		"GITLAB_BASE_URL", os.Getenv("GITLAB_BASE_URL"),
-		"SSH_ASKPASS", os.Getenv("SSH_ASKPASS"),
-		"WORKLOAD_HOST", os.Getenv("WORKLOAD_HOST"),
-		"WORKLOAD_IDLE_TIMEOUT", os.Getenv("WORKLOAD_IDLE_TIMEOUT"),
-		"WORKLOAD_IDLE_CHECK_INTERVAL", os.Getenv("WORKLOAD_IDLE_CHECK_INTERVAL"),
+		"CONFIG_FILE", config.ConfigFilePath(),
+		"SERVER_ADDRESS", config.GetEnv("SERVER_ADDRESS", "0.0.0.0:8080"),
+		"DATA_DIR", config.GetEnv("DATA_DIR", "./data"),
+		"GITLAB_ACTIONS_FILE", config.GetEnv("GITLAB_ACTIONS_FILE", "gitlab-http-actions.yml"),
+		"GITLAB_BASE_URL", config.GetEnv("GITLAB_BASE_URL", "https://gitlab.com"),
+		"SSH_ASKPASS", config.GetEnv("SSH_ASKPASS", "/usr/local/bin/git-askpass"),
+		"WORKLOAD_HOST", config.GetEnv("WORKLOAD_HOST", "127.0.0.1"),
+		"WORKLOAD_IDLE_TIMEOUT", config.GetEnv("WORKLOAD_IDLE_TIMEOUT", ""),
+		"WORKLOAD_IDLE_CHECK_INTERVAL", config.GetEnv("WORKLOAD_IDLE_CHECK_INTERVAL", ""),
 	)
 
 	sessionManager := auth.NewSessionManager()
