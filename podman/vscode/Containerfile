@@ -8,8 +8,9 @@ RUN echo "deb http://deb.debian.org/debian trixie-backports main" > /etc/apt/sou
 
 # code-server als offizielles Release-Tarball (npm-Paket braucht node-gyp/Build-Tools)
 RUN set -eux; \
-    v=$(curl -fsSL https://api.github.com/repos/coder/code-server/releases/latest | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p'); \
+    v=$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/coder/code-server/releases/latest | sed 's/.*\/tag\/v//'); \
     echo "code-server version: $v"; \
+    test -n "$v"; \
     curl -fsSL "https://github.com/coder/code-server/releases/download/v${v}/code-server-${v}-linux-amd64.tar.gz" -o /tmp/code-server.tgz; \
     mkdir -p /opt/code-server && tar -xzf /tmp/code-server.tgz -C /opt/code-server --strip-components=1; \
     ln -sf /opt/code-server/bin/code-server /usr/local/bin/code-server; \
