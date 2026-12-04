@@ -53,6 +53,19 @@ Alle SLES-Images prüfen beim Build: git >= 2.48 und Worktree-Support mit relati
 
 Build-Reihenfolge (Flavours brauchen das Basis-Image): `./build.sh build:sles` baut alles in richtiger Reihenfolge.
 
+## Registries (GHCR + Docker Hub)
+
+All images are built and pushed to **both** registries:
+
+- GHCR: `ghcr.io/mwildt/<image>`
+- Docker Hub: `docker.io/$DOCKERHUB_USERNAME/<image>` (default namespace `mwildt`)
+
+Images: `git-works`, `git-works-vscode`, `git-works-opencode`, `git-works-sles`,
+`git-works-opencode-sles[-node24|-python|-jdk25]`, `git-works-vscode-sles[-node24|-python|-jdk25]`.
+
+- `build.sh push` pushes everything to both registries (`DOCKERHUB_USERNAME` env var sets the Docker Hub namespace)
+- CI (`.github/workflows/build-and-publish.yml`) builds all images on `main`/tags and pushes to both registries using the `DOCKERHUB_USERNAME`/`DOCKERHUB_TOKEN` secrets; the SLES flavours are built in a follow-up job on top of the just-pushed SLES base images
+
 ## Build Script Usage
 
 ### Quick Start

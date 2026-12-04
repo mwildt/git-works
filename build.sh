@@ -7,6 +7,8 @@ set -euo pipefail
 
 # Configuration
 REGISTRY="ghcr.io/mwildt"
+DOCKERHUB_REGISTRY="docker.io"
+DOCKERHUB_NAMESPACE="${DOCKERHUB_USERNAME:-mwildt}"
 IMAGE_NAME="git-works"
 VSCODE_IMAGE_NAME="git-works-vscode"
 OPENCODE_IMAGE_NAME="git-works-opencode"
@@ -48,11 +50,14 @@ Commands:
   build:sles:app     Build the SLES-BCI application image
   build:sles:opencode  Build the SLES-BCI OpenCode image (base + node24/python/jdk25 flavours)
   build:sles:vscode  Build the SLES-BCI VSCode image (base + node24/python/jdk25 flavours)
-  push:sles          Push all SLES-BCI images to registry
-  push               Push all images to registry
+  push:sles          Push all SLES-BCI images
+  push               Push all images to GHCR and Docker Hub
   push:app           Push the standard application image
   push:vscode        Push the VSCode/Podman image
   push:opencode      Push the OpenCode image
+
+Docker Hub: images are additionally pushed to docker.io/$DOCKERHUB_USERNAME
+(default: mwildt); in CI via secrets DOCKERHUB_USERNAME/DOCKERHUB_TOKEN.
   clean              Remove built images
   run                Run the VSCode container locally
   run:opencode       Run the OpenCode container locally
@@ -154,26 +159,37 @@ get_dockerfile() {
         "$OPENCODE_IMAGE_NAME")
             echo "podman/opencode/Containerfile"
             ;;
+        "$SLES_IMAGE_NAME")
+            echo "podman/sles/Containerfile"
+            ;;
+        "$SLES_OPENCODE_IMAGE_NAME")
+            echo "podman/sles/opencode/Containerfile"
+            ;;
+        "$SLES_VSCODE_IMAGE_NAME")
+            echo "podman/sles/vscode/Containerfile"
+            ;;
         *)
             echo "Containerfile"
             ;;
     esac
 }
 
-# Docker build command helper
+# Docker build command helper (taggt fuer GHCR und Docker Hub)
 docker_build() {
     local dockerfile="$1"
     local image_name="$2"
     local full_image="${REGISTRY}/${image_name}:${TAG}"
-    
-    log_info "Building ${full_image} from ${dockerfile}"
-    
+    local hub_image="${DOCKERHUB_REGISTRY}/${DOCKERHUB_NAMESPACE}/${image_name}:${TAG}"
+
+    log_info "Building ${full_image} (und ${hub_image}) from ${dockerfile}"
+
     # For multi-platform builds, use buildx
     if [[ ${#PLATFORM_ARRAY[@]} -gt 1 ]]; then
         docker buildx build \
             "${PLATFORM_ARGS[@]}" \
             "${BUILD_ARGS[@]}" \
             -t "$full_image" \
+            -t "$hub_image" \
             -f "$dockerfile" \
             .
     else
@@ -181,6 +197,7 @@ docker_build() {
             "${PLATFORM_ARGS[@]}" \
             "${BUILD_ARGS[@]}" \
             -t "$full_image" \
+            -t "$hub_image" \
             -f "$dockerfile" \
             .
     fi
@@ -230,9 +247,10 @@ build_sles_flavour() {
     docker build "${PLATFORM_ARGS[@]}" "${BUILD_ARGS[@]}" \
         --build-arg "BASE_IMAGE=${REGISTRY}/${base_image}:${TAG}" \
         -t "${REGISTRY}/${image_name}:${TAG}" \
+        -t "${DOCKERHUB_REGISTRY}/${DOCKERHUB_NAMESPACE}/${image_name}:${TAG}" \
         -f "$dockerfile" \
         .
-    log_info "Successfully built ${REGISTRY}/${image_name}:${TAG} from ${dockerfile}"
+    log_info "Successfully built ${REGISTRY}/${image_name}:${TAG} (und Docker Hub) from ${dockerfile}"
 }
 
 # Build the SLES-BCI OpenCode image (base + flavours)
@@ -260,25 +278,28 @@ build_sles() {
     build_sles_vscode
 }
 
-# Push images
+# Push images (zu GHCR und Docker Hub)
 push_images() {
     local images=("$@")
-    
+
     for image in "${images[@]}"; do
         local full_image="${REGISTRY}/${image}:${TAG}"
-        log_info "Pushing ${full_image}"
-        
+        local hub_image="${DOCKERHUB_REGISTRY}/${DOCKERHUB_NAMESPACE}/${image}:${TAG}"
+        log_info "Pushing ${full_image} and ${hub_image}"
+
         if [[ ${#PLATFORM_ARRAY[@]} -gt 1 ]]; then
             local dockerfile
             dockerfile=$(get_dockerfile "$image")
             docker buildx build \
                 "${PLATFORM_ARGS[@]}" \
                 -t "$full_image" \
+                -t "$hub_image" \
                 --push \
                 -f "$dockerfile" \
                 .
         else
             docker push "$full_image"
+            docker push "$hub_image"
         fi
     done
 }
@@ -346,6 +367,7 @@ case "$COMMAND" in
         build_app
         build_vscode
         build_opencode
+        build_sles
         ;;
     build:app)
         build_app
@@ -371,7 +393,10 @@ case "$COMMAND" in
         ;;
     push)
         log_info "Pushing all images with tag: ${TAG}"
-        push_images "$IMAGE_NAME" "$VSCODE_IMAGE_NAME" "$OPENCODE_IMAGE_NAME"
+        push_images "$IMAGE_NAME" "$VSCODE_IMAGE_NAME" "$OPENCODE_IMAGE_NAME" \
+            "$SLES_IMAGE_NAME" \
+            "${SLES_OPENCODE_IMAGE_NAME}" "${SLES_OPENCODE_IMAGE_NAME}-node24" "${SLES_OPENCODE_IMAGE_NAME}-python" "${SLES_OPENCODE_IMAGE_NAME}-jdk25" \
+            "${SLES_VSCODE_IMAGE_NAME}" "${SLES_VSCODE_IMAGE_NAME}-node24" "${SLES_VSCODE_IMAGE_NAME}-python" "${SLES_VSCODE_IMAGE_NAME}-jdk25"
         ;;
     push:app)
         push_images "$IMAGE_NAME"
