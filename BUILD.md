@@ -39,7 +39,7 @@ relative paths are guaranteed to work inside the containers.
 
 SLES-BCI-Varianten aller Images für SLES-basierte Zielumgebungen (z. B. `build:sles*` in `build.sh`):
 
-- `podman/sles/Containerfile` – Anwendungs-Image, Builder `registry.suse.com/bci/golang:1.27`, Runtime `registry.suse.com/bci/bci-base:15.7` (zypper + freies SLE_BCI-Repo, git wird installiert)
+- `podman/sles/Containerfile` – Anwendungs-Image, Builder `registry.suse.com/bci/golang:1.27`, Runtime `registry.suse.com/bci/bci-base:16.0` (zypper + freies SLE_BCI-Repo, git wird installiert)
 - `podman/sles/opencode/Containerfile` – OpenCode auf `registry.suse.com/bci/nodejs:24`
 - `podman/sles/vscode/Containerfile` – code-server via npm auf `registry.suse.com/bci/nodejs:24`
 
