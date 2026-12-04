@@ -4,14 +4,18 @@ FROM docker.io/library/node:24-trixie
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# Git-Version pruefen (>= 2.36) und Worktree-Support mit relativem -C dir verifizieren
+RUN git config --system worktree.useRelativePaths true
+
+# Git-Version pruefen (>= 2.48) und Worktree-Support mit relativem -C dir verifizieren
 RUN v=$(git --version | sed 's/git version //') && \
     echo "git version: $v" && \
-    test "$(echo "$v" | awk -F. '{ if ($1 > 2 || ($1 == 2 && $2 >= 36)) print "yes"; else print "no" }')" = "yes" && \
+    test "$(echo "$v" | awk -F. '{ if ($1 > 2 || ($1 == 2 && $2 >= 48)) print "yes"; else print "no" }')" = "yes" && \
     d=$(mktemp -d) && cd "$d" && git init -q -b main repo && \
     git -C repo -c user.email=ci@example.com -c user.name=ci -c commit.gpgsign=false commit -q --allow-empty -m init && \
     git -C repo worktree add -q -b wt ../repo-wt && \
     git -C repo worktree list --porcelain | grep -q '^worktree ' && \
+    grep -q 'gitdir: \.\.' repo-wt/.git && \
+    git -C repo-wt status --porcelain >/dev/null && \
     cd / && rm -rf "$d"
 
 RUN npm install -g @opencode/cli

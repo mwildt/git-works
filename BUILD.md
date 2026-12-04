@@ -4,9 +4,13 @@ This directory contains build scripts for creating container images for git-work
 
 ## Available Images
 
-All images install/verify **git >= 2.36** at build time and run a smoke test
-(`git -C <relative-dir> worktree add` + `worktree list --porcelain`), so worktree
-operations with relative directories are guaranteed to work inside the containers.
+All images install/verify **git >= 2.48** at build time, set
+`git config --system worktree.useRelativePaths true`, and run a smoke test
+(`git -C <relative-dir> worktree add` + `worktree list --porcelain` + check that
+the worktree's `.git` file uses a **relative** `gitdir:` link), so worktrees with
+relative paths are guaranteed to work inside the containers.
+(git >= 2.48 is required because `extensions.relativeWorktrees` only exists since
+2.48; `worktree.useRelativePaths` alone exists since 2.46.)
 
 ### Standard Application Image (`Containerfile`)
 - Based on: `alpine:3.20`
@@ -45,7 +49,7 @@ Flavours für die Workload-Images (je `Containerfile.<flavour>`, layern auf dem 
 - `python` – Python 3 + pip via zypper
 - `jdk25` – Java JDK 25 (OpenJDK aus `registry.suse.com/bci/openjdk-devel:25`, `JAVA_HOME` gesetzt)
 
-Alle SLES-Images prüfen beim Build: git >= 2.36 und Worktree-Support mit relativem `-C`-Pfad (`git -C repo worktree add` + `worktree list --porcelain`).
+Alle SLES-Images prüfen beim Build: git >= 2.48 und Worktree-Support mit relativem `-C`-Pfad (`git -C repo worktree add` + `worktree list --porcelain`).
 
 Build-Reihenfolge (Flavours brauchen das Basis-Image): `./build.sh build:sles` baut alles in richtiger Reihenfolge.
 

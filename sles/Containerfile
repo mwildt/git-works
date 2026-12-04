@@ -19,7 +19,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o git-workspace ./c
 COPY cmd/git-askpass/main.go /tmp/git-askpass.go
 RUN CGO_ENABLED=0 GOOS=linux go build -o /tmp/git-askpass /tmp/git-askpass.go
 
-FROM registry.suse.com/bci/bci-base:15.7
+FROM registry.suse.com/bci/bci-base:16.0
 
 # Runtime-Abhaengigkeiten (git ist im freien SLE_BCI-Repo verfuegbar)
 RUN zypper -n ref && zypper -n install --no-recommends \
@@ -30,14 +30,18 @@ RUN zypper -n ref && zypper -n install --no-recommends \
     wget \
     && zypper -n clean -a
 
-# Git-Version pruefen (>= 2.36) und Worktree-Support mit relativem -C dir verifizieren
+RUN git config --system worktree.useRelativePaths true
+
+# Git-Version pruefen (>= 2.48) und Worktree-Support mit relativem -C dir verifizieren
 RUN v=$(git --version | sed 's/git version //') && \
     echo "git version: $v" && \
-    test "$(echo "$v" | awk -F. '{ if ($1 > 2 || ($1 == 2 && $2 >= 36)) print "yes"; else print "no" }')" = "yes" && \
+    test "$(echo "$v" | awk -F. '{ if ($1 > 2 || ($1 == 2 && $2 >= 48)) print "yes"; else print "no" }')" = "yes" && \
     d=$(mktemp -d) && cd "$d" && git init -q -b main repo && \
     git -C repo -c user.email=ci@example.com -c user.name=ci -c commit.gpgsign=false commit -q --allow-empty -m init && \
     git -C repo worktree add -q -b wt ../repo-wt && \
     git -C repo worktree list --porcelain | grep -q '^worktree ' && \
+    grep -q 'gitdir: \.\.' repo-wt/.git && \
+    git -C repo-wt status --porcelain >/dev/null && \
     cd / && rm -rf "$d"
 
 # Non-root user
