@@ -1,0 +1,5 @@
+# Flavour: VSCode/code-server (SLES) + Node.js 24 (im Basis-Image bereits enthalten, hier verifiziert)
+ARG BASE_IMAGE=ghcr.io/mwildt/git-works-vscode-sles:latest
+FROM ${BASE_IMAGE}
+
+RUN node --version | grep -q '^v24\.' && npm --version

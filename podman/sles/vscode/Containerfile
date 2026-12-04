@@ -1,0 +1,30 @@
+# SLES-BCI-Variante des VSCode/code-server-Workload-Images
+# Basis: SLE BCI Node.js 24 (nodejs 24 + npm + git), code-server via npm
+FROM registry.suse.com/bci/nodejs:24
+
+RUN npm install -g code-server
+
+RUN git config --system worktree.useRelativePaths true
+
+# Git-Version pruefen (>= 2.48) und Worktree-Support mit relativem -C dir verifizieren
+RUN v=$(git --version | sed 's/git version //') && \
+    echo "git version: $v" && \
+    test "$(echo "$v" | awk -F. '{ if ($1 > 2 || ($1 == 2 && $2 >= 48)) print "yes"; else print "no" }')" = "yes" && \
+    d=$(mktemp -d) && cd "$d" && git init -q -b main repo && \
+    git -C repo -c user.email=ci@example.com -c user.name=ci -c commit.gpgsign=false commit -q --allow-empty -m init && \
+    git -C repo worktree add -q -b wt ../repo-wt && \
+    git -C repo worktree list --porcelain | grep -q '^worktree ' && \
+    grep -q 'gitdir: \.\.' repo-wt/.git && \
+    git -C repo-wt status --porcelain >/dev/null && \
+    cd / && rm -rf "$d"
+
+RUN mkdir -p /home/node/.local/share/code-server /home/node/.config/code-server \
+    && chown -R node:node /home/node
+
+USER node
+WORKDIR /workspace
+
+EXPOSE 8080
+
+ENTRYPOINT ["code-server"]
+CMD ["--bind-addr", "0.0.0.0:8080", "--auth", "password", "/workspace"]

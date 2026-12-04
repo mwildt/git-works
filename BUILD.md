@@ -4,6 +4,14 @@ This directory contains build scripts for creating container images for git-work
 
 ## Available Images
 
+All images install/verify **git >= 2.48** at build time, set
+`git config --system worktree.useRelativePaths true`, and run a smoke test
+(`git -C <relative-dir> worktree add` + `worktree list --porcelain` + check that
+the worktree's `.git` file uses a **relative** `gitdir:` link), so worktrees with
+relative paths are guaranteed to work inside the containers.
+(git >= 2.48 is required because `extensions.relativeWorktrees` only exists since
+2.48; `worktree.useRelativePaths` alone exists since 2.46.)
+
 ### Standard Application Image (`Containerfile`)
 - Based on: `alpine:3.20`
 - Contains: The compiled git-works application
@@ -26,6 +34,37 @@ This directory contains build scripts for creating container images for git-work
   - OpenCode IDE in browser
   - Port: 4096
   - Workspace in `/workspace`
+
+## SLES-BCI Images (`podman/sles/`)
+
+SLES-BCI-Varianten aller Images für SLES-basierte Zielumgebungen (z. B. `build:sles*` in `build.sh`):
+
+- `podman/sles/Containerfile` – Anwendungs-Image, Builder `registry.suse.com/bci/golang:1.27`, Runtime `registry.suse.com/bci/bci-base:16.0` (zypper + freies SLE_BCI-Repo, git wird installiert)
+- `podman/sles/opencode/Containerfile` – OpenCode auf `registry.suse.com/bci/nodejs:24`
+- `podman/sles/vscode/Containerfile` – code-server via npm auf `registry.suse.com/bci/nodejs:24`
+
+Flavours für die Workload-Images (je `Containerfile.<flavour>`, layern auf dem gebauten SLES-Basis-Image via `ARG BASE_IMAGE`):
+
+- `node24` – Node.js 24 (verifiziert, `node --version` = v24.x)
+- `python` – Python 3 + pip via zypper
+- `jdk25` – Java JDK 25 (OpenJDK aus `registry.suse.com/bci/openjdk-devel:25`, `JAVA_HOME` gesetzt)
+
+Alle SLES-Images prüfen beim Build: git >= 2.48 und Worktree-Support mit relativem `-C`-Pfad (`git -C repo worktree add` + `worktree list --porcelain`).
+
+Build-Reihenfolge (Flavours brauchen das Basis-Image): `./build.sh build:sles` baut alles in richtiger Reihenfolge.
+
+## Registries (GHCR + Docker Hub)
+
+All images are built and pushed to **both** registries:
+
+- GHCR: `ghcr.io/mwildt/<image>`
+- Docker Hub: `docker.io/$DOCKERHUB_USERNAME/<image>` (default namespace `mwildt`)
+
+Images: `git-works`, `git-works-vscode`, `git-works-opencode`, `git-works-sles`,
+`git-works-opencode-sles[-node24|-python|-jdk25]`, `git-works-vscode-sles[-node24|-python|-jdk25]`.
+
+- `build.sh push` pushes everything to both registries (`DOCKERHUB_USERNAME` env var sets the Docker Hub namespace)
+- CI (`.github/workflows/build-and-publish.yml`) builds all images on `main`/tags and pushes to both registries using the `DOCKERHUB_USERNAME`/`DOCKERHUB_TOKEN` secrets; the SLES flavours are built in a follow-up job on top of the just-pushed SLES base images
 
 ## Build Script Usage
 

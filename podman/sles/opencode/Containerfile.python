@@ -1,0 +1,11 @@
+# Flavour: OpenCode (SLES) + Python 3
+# Basis-Image muss zuerst gebaut sein (build.sh build:sles:opencode oder ghcr-Image vorhanden)
+ARG BASE_IMAGE=ghcr.io/mwildt/git-works-opencode-sles:latest
+FROM ${BASE_IMAGE}
+
+USER root
+RUN zypper -n ref && zypper -n install --no-recommends python3 python3-pip \
+    && zypper -n clean -a
+RUN python3 --version && pip3 --version
+
+USER node

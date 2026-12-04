@@ -1,0 +1,71 @@
+# SLES-BCI-Variante des git-works Anwendungs-Images
+# Builder: offizielles SLE BCI Go-Image, Runtime: SLE BCI-Base (zypper + freies SLE_BCI-Repo)
+FROM registry.suse.com/bci/golang:1.27 AS builder
+
+RUN zypper -n ref && zypper -n install --no-recommends git ca-certificates \
+    && zypper -n clean -a
+
+ENV GOPATH=/go
+ENV PATH=$GOPATH/bin:/usr/local/go/bin:$PATH
+
+WORKDIR /app
+
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+
+RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o git-workspace ./cmd/web
+
+COPY cmd/git-askpass/main.go /tmp/git-askpass.go
+RUN CGO_ENABLED=0 GOOS=linux go build -o /tmp/git-askpass /tmp/git-askpass.go
+
+FROM registry.suse.com/bci/bci-base:16.0
+
+# Runtime-Abhaengigkeiten (git ist im freien SLE_BCI-Repo verfuegbar)
+RUN zypper -n ref && zypper -n install --no-recommends \
+    git \
+    ca-certificates \
+    openssh-clients \
+    timezone \
+    wget \
+    && zypper -n clean -a
+
+RUN git config --system worktree.useRelativePaths true
+
+# Git-Version pruefen (>= 2.48) und Worktree-Support mit relativem -C dir verifizieren
+RUN v=$(git --version | sed 's/git version //') && \
+    echo "git version: $v" && \
+    test "$(echo "$v" | awk -F. '{ if ($1 > 2 || ($1 == 2 && $2 >= 48)) print "yes"; else print "no" }')" = "yes" && \
+    d=$(mktemp -d) && cd "$d" && git init -q -b main repo && \
+    git -C repo -c user.email=ci@example.com -c user.name=ci -c commit.gpgsign=false commit -q --allow-empty -m init && \
+    git -C repo worktree add -q -b wt ../repo-wt && \
+    git -C repo worktree list --porcelain | grep -q '^worktree ' && \
+    grep -q 'gitdir: \.\.' repo-wt/.git && \
+    git -C repo-wt status --porcelain >/dev/null && \
+    cd / && rm -rf "$d"
+
+# Non-root user
+RUN groupadd -r -g 1001 appuser && useradd -r -u 1001 -g appuser appuser
+
+RUN mkdir -p /app /data
+
+COPY --from=builder --chown=appuser:appuser /app/git-workspace /app/git-workspace
+COPY --from=builder --chown=appuser:appuser /app/static /app/static
+COPY --from=builder --chown=appuser:appuser /tmp/git-askpass /usr/local/bin/git-askpass
+
+RUN chmod +x /usr/local/bin/git-askpass
+
+ENV GIT_ASKPASS=/usr/local/bin/git-askpass
+ENV PORT=8080
+ENV WORKSPACE_BASE_DIR=/data
+ENV STATIC_DIR=/app/static
+
+USER appuser
+WORKDIR /app
+
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+    CMD wget --no-verbose --tries=1 --spider http://localhost:8080/health || exit 1
+
+CMD ["/app/git-workspace"]
