@@ -1,15 +1,28 @@
 # SLES-BCI-Variante des VSCode/code-server-Workload-Images
-# Basis: SLE BCI Node.js 24 (nodejs 24 + npm + git), code-server via npm
+# Basis: SLE BCI Node.js 24 (nodejs 24 + npm + git), code-server als Release-Tarball
 FROM registry.suse.com/bci/nodejs:24
 
-RUN npm install -g code-server
+RUN zypper -n ref && zypper -n install --no-recommends curl ca-certificates \
+    && zypper -n clean -a
+
+# code-server als offizielles Release-Tarball (npm-Paket braucht node-gyp/Build-Tools)
+RUN set -eux; \
+    v=$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/coder/code-server/releases/latest | sed 's/.*\/tag\/v//'); \
+    echo "code-server version: $v"; \
+    test -n "$v"; \
+    curl -fsSL "https://github.com/coder/code-server/releases/download/v${v}/code-server-${v}-linux-amd64.tar.gz" -o /tmp/code-server.tgz; \
+    mkdir -p /opt/code-server && tar -xzf /tmp/code-server.tgz -C /opt/code-server --strip-components=1; \
+    ln -sf /opt/code-server/bin/code-server /usr/local/bin/code-server; \
+    rm /tmp/code-server.tgz; \
+    code-server --version
 
 RUN git config --system worktree.useRelativePaths true
 
 # Git-Version pruefen (>= 2.48) und Worktree-Support mit relativem -C dir verifizieren
 RUN v=$(git --version | sed 's/git version //') && \
     echo "git version: $v" && \
-    test "$(echo "$v" | awk -F. '{ if ($1 > 2 || ($1 == 2 && $2 >= 48)) print "yes"; else print "no" }')" = "yes" && \
+    major=${v%%.*} && minor=$(echo "$v" | cut -d. -f2) && \
+    test "$major" -gt 2 -o \( "$major" -eq 2 -a "$minor" -ge 48 \) && \
     d=$(mktemp -d) && cd "$d" && git init -q -b main repo && \
     git -C repo -c user.email=ci@example.com -c user.name=ci -c commit.gpgsign=false commit -q --allow-empty -m init && \
     git -C repo worktree add -q -b wt ../repo-wt && \
@@ -18,6 +31,7 @@ RUN v=$(git --version | sed 's/git version //') && \
     git -C repo-wt status --porcelain >/dev/null && \
     cd / && rm -rf "$d"
 
+RUN useradd -m -u 1000 node 2>/dev/null || true
 RUN mkdir -p /home/node/.local/share/code-server /home/node/.config/code-server \
     && chown -R node:node /home/node
 
