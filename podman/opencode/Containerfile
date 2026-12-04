@@ -1,7 +1,10 @@
 FROM docker.io/library/node:24-trixie
 
-# Git explizit installieren (Worktrees werden im Workload benoetigt)
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
+# Git explizit installieren (Worktrees mit relativen Pfaden brauchen git >= 2.48,
+# trixie selbst liefert nur 2.47 -> trixie-backports)
+RUN echo "deb http://deb.debian.org/debian trixie-backports main" > /etc/apt/sources.list.d/backports.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends -t trixie-backports git ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 RUN git config --system worktree.useRelativePaths true

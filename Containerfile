@@ -23,7 +23,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o git-workspace ./c
 COPY cmd/git-askpass/main.go /tmp/git-askpass.go
 RUN CGO_ENABLED=0 GOOS=linux go build -o /tmp/git-askpass /tmp/git-askpass.go
 
-FROM alpine:3.20
+FROM alpine:3.22
 
 # Install runtime dependencies
 RUN apk add --no-cache \
