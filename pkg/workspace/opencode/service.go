@@ -48,6 +48,9 @@ type StartOpencodeCommand struct {
 	WorkspaceId uuid.UUID
 	Basedir     string
 	Flavour     string
+	// Key ist der Workload-Key; wird als gw_mcp_key an den Container gegeben,
+	// damit opencode den MCP-Endpunkt (/api/mcp) ohne Git-Credentials nutzen kann.
+	Key string
 }
 
 type OpencodeCommand struct {
@@ -104,6 +107,7 @@ func (service *Service) StartWorkload(ctx context.Context, command StartOpencode
 		"oc_host":             ocConfig.Host,
 		"oc_port":             strconv.Itoa(ocConfig.Port),
 		"oc_flavour":          flavour,
+		"gw_mcp_key":          command.Key,
 	}
 
 	err = service.engine.Start(context.Background(), engine.Workload{

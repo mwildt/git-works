@@ -24,6 +24,7 @@ import (
 	"gtihub.com/mwildt/git-works/pkg/events"
 	"gtihub.com/mwildt/git-works/pkg/git"
 	"gtihub.com/mwildt/git-works/pkg/gitlab"
+	"gtihub.com/mwildt/git-works/pkg/mcp"
 	"gtihub.com/mwildt/git-works/pkg/misc"
 	"gtihub.com/mwildt/git-works/pkg/runtime"
 	"gtihub.com/mwildt/git-works/pkg/user"
@@ -174,6 +175,7 @@ func main() {
 	vscodeProxyManager := vscode.NewProxyManager(vscodeStore)
 
 	var workspaceService *workspaces.Service
+	var workloadKeys *workspaces.WorkloadKeyView
 	workspaceRepo := func() (workspaceRepo *workspaces.Repository) {
 		logFile := config.GetEnv("WORKSPACE_LOG", "./data/workspace.v2.log")
 
@@ -189,6 +191,9 @@ func main() {
 
 		workspaceView := workspaces.NewUserWorkspacesView()
 		dispatcher.RegisterFunc(workspaceView.Handle)
+
+		workloadKeys = workspaces.NewWorkloadKeyView()
+		dispatcher.RegisterFunc(workloadKeys.Handle)
 
 		workspaceInit := workspaces.NewWorkloadInitializer(workspaceRepo)
 		dispatcher.RegisterFunc(workspaceInit.Handle)
@@ -213,6 +218,13 @@ func main() {
 	if err = workspaceRepo.Replay(); err != nil {
 		log.Fatal(err)
 	}
+
+	// **********************************************************+
+	// MCP-Server fuer Workloads (z.B. opencode): stellt Tools wie
+	// "git-fetch" bereit, damit Workloads keine Git-Credentials
+	// benoetigen. Authentifizierung per Bearer <opencode workload key>.
+	// **********************************************************+
+	mcp.NewController(workspaceRepo, workloadKeys, sessionManager, tokenProvider, gitClient).SetUp(rootHandler)
 
 	// **********************************************************+
 	// Idle-Reaper: stoppt Workloads (opencode + vscode) nach

@@ -163,6 +163,33 @@ Workspace-/Projekt-/Workload-API (authentifiziert):
 | `POST /api/workspace/{workspaceId}/workload/{workloadId}/activate` | Workload für die Session aktivieren (nur OpenCode) |
 | `POST /api/workspace/{workspaceId}/vscode` | VSCode-Workload anlegen |
 | `GET /api/workspace/{workspaceId}/vscode` | VSCode-Workload-Konfiguration abrufen |
+| `POST /api/mcp` | MCP-Server (Streamable HTTP / JSON-RPC) f&uuml;r Workloads, siehe unten |
+
+## MCP-Server (`POST /api/mcp`)
+
+git-works stellt einen [MCP](https://modelcontextprotocol.io)-Server bereit, den opencode im Workload-Container nutzen kann &ndash; damit ben&ouml;tigt opencode **keine Git-Credentials** mehr (kein `GITLAB_TOKEN` im Container n&ouml;tig).
+
+- **Transport**: MCP Streamable HTTP (JSON-RPC 2.0, `POST /api/mcp`, Antworten als `application/json`)
+- **Authentifizierung**: `Authorization: Bearer <workload-key>` &ndash; der Key des OpenCode-Workloads wird beim Start als Env-Variable `GW_MCP_KEY` in den Container gegeben (Template-Param `{{.gw_mcp_key}}`). Serverseitig wird dar&uuml;ber die aktive Session des Nutzers aufgel&ouml;st, sodass das GitLab-Token der Session verwendet wird.
+- **Opencode-Konfiguration** (z.B. in `opencode.json`, `OPENCODE_TEMPLATE_FILE`):
+
+```json
+"mcp": {
+  "git-works": {
+    "type": "remote",
+    "url": "http://host.containers.internal:8080/api/mcp",
+    "headers": {
+      "Authorization": "Bearer <GW_MCP_KEY>"
+    }
+  }
+}
+```
+
+### Tools
+
+| Tool | Beschreibung | Argumente |
+|---|---|---|
+| `git-fetch` | L&auml;dt neue &Auml;nderungen vom Git-Remote in das lokale Repository des Workspaces (`git fetch`, ohne Merge). Authentifizierung am Remote &uuml;bernimmt git-works serverseitig. | `path` (relativer Projekt-Pfad im Workspace, Default `"."`), `remote` (Default `"origin"`), `branch` (optional; ohne Angabe werden alle Refs gefetcht) |
 
 ## Entwicklung
 
@@ -178,6 +205,7 @@ Struktur:
 - `cmd/mock` – Mock-Server für Entwicklung
 - `pkg/actions` – GitLab-HTTP-Aktionen (`gitlab-http-actions.yml`)
 - `pkg/auth` – Session-Management (Cookie-basiert)
-- `pkg/git` – git-Wrapper (clone, commit, push)
+- `pkg/git` – git-Wrapper (clone, fetch, commit, push)
 - `pkg/gitlab` – GitLab-API-Client
+- `pkg/mcp` – MCP-Server (Streamable HTTP) mit Workload-Tools (z.B. `git-fetch`)
 - `pkg/workspace` – Workspaces, Projekte, Workloads (Domain, Service, Repository, Controller)
