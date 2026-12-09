@@ -99,7 +99,6 @@ func (service *Service) StartWorkload(ctx context.Context, command StartOpencode
 	parameter := map[string]string{
 		"workload_id":         command.WorkloadId.String(),
 		"workspace_id":        command.WorkspaceId.String(),
-		"config_gitlab_token": config.GetEnv("GITLAB_TOKEN", ""),
 		"oc_password":         ocConfig.Password,
 		"oc_host":             ocConfig.Host,
 		"oc_port":             strconv.Itoa(ocConfig.Port),

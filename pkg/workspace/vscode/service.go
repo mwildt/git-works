@@ -84,7 +84,6 @@ func (service *Service) StartWorkload(ctx context.Context, command StartVscodeCo
 		"name":                vsConfig.Name,
 		"port":                strconv.Itoa(vsConfig.Port),
 		"vscode_password":     vsConfig.Password,
-		"config_gitlab_token": config.GetEnv("GITLAB_TOKEN", ""),
 	}
 
 	err = service.engine.Start(context.Background(), engine.Workload{
