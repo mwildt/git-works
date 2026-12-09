@@ -99,7 +99,7 @@ requests:
 		t.Fatal(err)
 	}
 
-	workloadEngine := engine.NewGitLabEngine(actionsClient)
+	workloadEngine := engine.NewGitLabEngine(actionsClient, "")
 	ocStore := opencode.NewStore()
 	ocService := opencode.NewService(ocStore, runtime.NewPortManager(19000), workloadEngine)
 	vsStore := vscode.NewStore()

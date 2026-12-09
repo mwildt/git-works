@@ -14,7 +14,7 @@ func NewFromEnv(actionsClient *actions.Client) (Engine, error) {
 	name := config.GetEnv("WORKLOAD_ENGINE", "gitlab")
 	switch name {
 	case "gitlab":
-		return NewGitLabEngine(actionsClient), nil
+		return NewGitLabEngine(actionsClient, config.GetEnv("GITLAB_TOKEN", "")), nil
 	case "podman", "socket":
 		return NewPodmanEngine()
 	default:

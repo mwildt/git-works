@@ -12,10 +12,11 @@ import (
 // (GitLab-CI-Pipelines), das bisherige Verhalten bleibt unveraendert.
 type GitLabEngine struct {
 	actions *actions.Client
+	token   string
 }
 
-func NewGitLabEngine(actionsClient *actions.Client) *GitLabEngine {
-	return &GitLabEngine{actions: actionsClient}
+func NewGitLabEngine(actionsClient *actions.Client, token string) *GitLabEngine {
+	return &GitLabEngine{actions: actionsClient, token: token}
 }
 
 func actionNames(workloadType string) (start, stop, health string, err error) {
@@ -28,8 +29,17 @@ func actionNames(workloadType string) (start, stop, health string, err error) {
 	return "", "", "", fmt.Errorf("unknown workload type %q", workloadType)
 }
 
+func (e *GitLabEngine) withToken(params map[string]string) map[string]string {
+	merged := make(map[string]string, len(params)+1)
+	for k, v := range params {
+		merged[k] = v
+	}
+	merged["config_gitlab_token"] = e.token
+	return merged
+}
+
 func (e *GitLabEngine) send(ctx context.Context, action string, params map[string]string) error {
-	res, err := e.actions.Send(ctx, action, params)
+	res, err := e.actions.Send(ctx, action, e.withToken(params))
 	if err != nil {
 		return err
 	}
@@ -60,7 +70,7 @@ func (e *GitLabEngine) Health(ctx context.Context, workload Workload) (bool, err
 	if err != nil {
 		return false, err
 	}
-	res, err := e.actions.Send(ctx, health, workload.Params)
+	res, err := e.actions.Send(ctx, health, e.withToken(workload.Params))
 	if err != nil {
 		return false, err
 	}
