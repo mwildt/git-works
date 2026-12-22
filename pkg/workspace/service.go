@@ -28,6 +28,7 @@ type ProjectStatus struct {
 	Initialized   bool           `json:"initialized"`
 	HasChanges    bool           `json:"has_changes"`
 	CurrentBranch string         `json:"current_branch"`
+	Upstream      string         `json:"upstream,omitempty"`
 	Commits       []git.Commit   `json:"commits"`
 	Worktrees     []git.Worktree `json:"worktrees"`
 }
@@ -205,6 +206,7 @@ func (s *Service) ProjectStatus(_ context.Context, workspace *Workspace, project
 		Status:        project.Status,
 		Initialized:   isGitRepo(projectDir),
 		CurrentBranch: currentBranch(projectDir),
+		Upstream:      currentUpstream(projectDir),
 		HasChanges:    hasGitChanges(projectDir),
 		Commits:       commits,
 		Worktrees:     worktrees,
@@ -483,22 +485,46 @@ func (s *Service) ProjectCommit(ctx context.Context, workspaceId uuid.UUID, proj
 }
 
 func (s *Service) ProjectPush(ctx context.Context, workspaceId uuid.UUID, projectId uuid.UUID, request PushRequest) error {
-	workspace, project, err := s.repo.ProjectByIdForWrite(ctx, workspaceId, projectId)
+	dir, token, err := s.projectWriteDir(ctx, workspaceId, projectId, request.Worktree)
 	if err != nil {
 		return err
 	}
-	dir, _, err := s.worktreeDir(workspace, project, request.Worktree)
+	slog.Default().Info("push", "workspaceId", workspaceId, "projectId", projectId, "branch", request.Branch, "worktree", request.Worktree)
+	return s.gitClient.Push(token, dir, request.Branch)
+}
+
+func (s *Service) ProjectFetch(ctx context.Context, workspaceId uuid.UUID, projectId uuid.UUID, request WorktreeRequest) error {
+	dir, token, err := s.projectWriteDir(ctx, workspaceId, projectId, request.Worktree)
 	if err != nil {
 		return err
+	}
+	slog.Default().Info("fetch", "workspaceId", workspaceId, "projectId", projectId, "worktree", request.Worktree)
+	return s.gitClient.Fetch(token, dir)
+}
+
+func (s *Service) ProjectPullRebase(ctx context.Context, workspaceId uuid.UUID, projectId uuid.UUID, request WorktreeRequest) error {
+	dir, token, err := s.projectWriteDir(ctx, workspaceId, projectId, request.Worktree)
+	if err != nil {
+		return err
+	}
+	slog.Default().Info("pull rebase", "workspaceId", workspaceId, "projectId", projectId, "worktree", request.Worktree)
+	return s.gitClient.PullRebase(token, dir)
+}
+
+func (s *Service) projectWriteDir(ctx context.Context, workspaceId uuid.UUID, projectId uuid.UUID, worktree string) (string, gitlab.Token, error) {
+	workspace, project, err := s.repo.ProjectByIdForWrite(ctx, workspaceId, projectId)
+	if err != nil {
+		return "", gitlab.Token{}, err
+	}
+	dir, _, err := s.worktreeDir(workspace, project, worktree)
+	if err != nil {
+		return "", gitlab.Token{}, err
 	}
 	token, err := s.tokenProvider.TokenFor(ctx)
 	if err != nil {
-		return Forbidden
+		return "", gitlab.Token{}, Forbidden
 	}
-	// leerer Branch pusht HEAD (git push -u origin HEAD); nach dem Init ist
-	// HEAD der Work-Branch des Projekts
-	slog.Default().Info("push", "workspaceId", workspaceId, "projectId", projectId, "branch", request.Branch, "worktree", request.Worktree)
-	return s.gitClient.Push(token, dir, request.Branch)
+	return dir, token, nil
 }
 
 func (s *Service) ProjectCommitPush(ctx context.Context, workspaceId uuid.UUID, projectId uuid.UUID, request CommitRequest) error {
@@ -578,6 +604,18 @@ func currentBranch(dir string) string {
 
 	return strings.TrimSpace(string(output))
 
+}
+
+func currentUpstream(dir string) string {
+	if !isGitRepo(dir) {
+		return ""
+	}
+	cmd := exec.Command("git", "-C", dir, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
+	output, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(output))
 }
 
 func (s *Service) CreateVscodeWorkload(ctx context.Context, workspace *Workspace) error {

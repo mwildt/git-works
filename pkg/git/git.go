@@ -18,9 +18,10 @@ import (
 )
 
 type Git struct {
-	maxRetries   int
-	retryDelay   time.Duration
-	cloneTimeout time.Duration
+	maxRetries     int
+	retryDelay     time.Duration
+	cloneTimeout   time.Duration
+	commandTimeout time.Duration
 }
 
 type Commit struct {
@@ -38,11 +39,33 @@ type Worktree struct {
 	Bare     bool   `json:"bare,omitempty"`
 }
 
+type CommandError struct {
+	Command string
+	Output  string
+	Err     error
+}
+
+func (e *CommandError) Error() string {
+	detail := strings.TrimSpace(e.Output)
+	if detail == "" && e.Err != nil {
+		detail = e.Err.Error()
+	}
+	if detail == "" {
+		return fmt.Sprintf("git %s failed", e.Command)
+	}
+	return fmt.Sprintf("git %s failed: %s", e.Command, detail)
+}
+
+func (e *CommandError) Unwrap() error {
+	return e.Err
+}
+
 func NewGit() *Git {
 	return &Git{
-		maxRetries:   3,
-		retryDelay:   5 * time.Second,
-		cloneTimeout: 30 * time.Second,
+		maxRetries:     3,
+		retryDelay:     5 * time.Second,
+		cloneTimeout:   30 * time.Second,
+		commandTimeout: 60 * time.Second,
 	}
 }
 
@@ -121,7 +144,7 @@ func (g *Git) Commit(dir string, message string) error {
 		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
 		cmd.Env = os.Environ()
 		if output, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("git %s failed: %s (%s)", args[0], err.Error(), strings.TrimSpace(string(output)))
+			return commandError(args[0], output, err)
 		}
 	}
 	return nil
@@ -138,7 +161,7 @@ func (g *Git) Push(token gitlab.Token, dir string, branch string) error {
 		cmd := exec.Command("git", "-C", dir, "checkout", "-B", branch)
 		cmd.Env = askpassEnv(token)
 		if output, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("git checkout failed: %s (%s)", err.Error(), strings.TrimSpace(string(output)))
+			return commandError(fmt.Sprintf("checkout -B %s", branch), output, err, token.Value)
 		}
 	}
 
@@ -147,14 +170,55 @@ func (g *Git) Push(token gitlab.Token, dir string, branch string) error {
 	cmd.Env = askpassEnv(token)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("git push failed: %s (%s)", err.Error(), strings.TrimSpace(string(output)))
+		return commandError(fmt.Sprintf("push -u origin %s", branch), output, err, token.Value)
 	}
 	return nil
+}
+
+func (g *Git) Fetch(token gitlab.Token, dir string) error {
+	if !isGitRepo(dir) {
+		return fmt.Errorf("unable to fetch, %s is not a git repo", dir)
+	}
+	return g.runWithToken(token, dir, "fetch", "origin")
+}
+
+func (g *Git) PullRebase(token gitlab.Token, dir string) error {
+	if !isGitRepo(dir) {
+		return fmt.Errorf("unable to pull, %s is not a git repo", dir)
+	}
+	return g.runWithToken(token, dir, "pull", "--rebase")
+}
+
+func (g *Git) runWithToken(token gitlab.Token, dir string, args ...string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), g.commandTimeout)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	cmd.Env = askpassEnv(token)
+	output, err := cmd.CombinedOutput()
+	if err == nil {
+		return nil
+	}
+	if ctx.Err() != nil {
+		return commandError(strings.Join(args, " "), output, ctx.Err(), token.Value)
+	}
+	return commandError(strings.Join(args, " "), output, err, token.Value)
+}
+
+func commandError(command string, output []byte, err error, secrets ...string) *CommandError {
+	text := strings.TrimSpace(string(output))
+	for _, secret := range secrets {
+		if secret != "" {
+			text = strings.ReplaceAll(text, secret, "***")
+		}
+	}
+	return &CommandError{Command: command, Output: text, Err: err}
 }
 
 func askpassEnv(token gitlab.Token) []string {
 	return append(os.Environ(),
 		"SSH_ASKPASS_REQUIRE=force",
+		"GIT_TERMINAL_PROMPT=0",
 		fmt.Sprintf("SSH_ASKPASS=%s", config.GetEnv("SSH_ASKPASS", "/usr/local/bin/git-askpass")),
 		fmt.Sprintf("GIT_TOKEN=%s", token.Value),
 		fmt.Sprintf("GIT_TOKEN_TYPE=%s", token.TokenType),

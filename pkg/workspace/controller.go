@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -14,6 +15,7 @@ import (
 
 	"gtihub.com/mwildt/git-works/pkg/auth"
 	"gtihub.com/mwildt/git-works/pkg/engine"
+	"gtihub.com/mwildt/git-works/pkg/git"
 	"gtihub.com/mwildt/git-works/pkg/misc"
 	"gtihub.com/mwildt/git-works/pkg/workspace/opencode"
 )
@@ -47,6 +49,10 @@ type Container struct {
 
 type PushRequest struct {
 	Branch   string `json:"branch"`
+	Worktree string `json:"worktree,omitempty"`
+}
+
+type WorktreeRequest struct {
 	Worktree string `json:"worktree,omitempty"`
 }
 
@@ -116,6 +122,30 @@ func (ctrl *Controller) getRunningWorkloads(w http.ResponseWriter, r *http.Reque
 func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 
 	service := ctrl.service
+	handleGitAction := func(execute func(context.Context, uuid.UUID, uuid.UUID, WorktreeRequest) error) http.HandlerFunc {
+		return func(writer http.ResponseWriter, request *http.Request) {
+			workspaceId, err := uuid.Parse(request.PathValue("workspaceId"))
+			if err != nil {
+				sendErrorMessage(writer, http.StatusBadRequest, "invalid field: workspaceId")
+				return
+			}
+			projectId, err := uuid.Parse(request.PathValue("projectId"))
+			if err != nil {
+				sendErrorMessage(writer, http.StatusBadRequest, "invalid field: projectId")
+				return
+			}
+			var gitRequest WorktreeRequest
+			if err := json.NewDecoder(request.Body).Decode(&gitRequest); err != nil && !errors.Is(err, io.EOF) {
+				sendErrorMessage(writer, http.StatusBadRequest, "invalid JSON")
+				return
+			}
+			if err := execute(request.Context(), workspaceId, projectId, gitRequest); err != nil {
+				sendError(writer, err)
+				return
+			}
+			writer.WriteHeader(http.StatusAccepted)
+		}
+	}
 
 	// gemeinsamer Sync-Endpunkt fuer alle Workload-Typen (opencode, vscode):
 	// Container, die nicht mehr im Store sind, werden beendet
@@ -384,6 +414,9 @@ func (ctrl *Controller) SetUp(api *http.ServeMux) error {
 		}
 		writer.WriteHeader(http.StatusAccepted)
 	})))
+
+	api.HandleFunc("POST /api/workspace/{workspaceId}/project/{projectId}/fetch", ctrl.sessionManager.Authenticated(handleGitAction(service.ProjectFetch)))
+	api.HandleFunc("POST /api/workspace/{workspaceId}/project/{projectId}/pull-rebase", ctrl.sessionManager.Authenticated(handleGitAction(service.ProjectPullRebase)))
 
 	api.HandleFunc("GET /api/workspace/{workspaceId}/project/{projectId}/download/{format}", ctrl.sessionManager.Authenticated(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		workspaceId, err := uuid.Parse(request.PathValue("workspaceId"))
@@ -760,6 +793,11 @@ func sendError(w http.ResponseWriter, err error) {
 	}
 	if errors.Is(err, Forbidden) {
 		misc.SendErrorMessage(w, http.StatusForbidden, "das ist nicht erlaubt")
+		return
+	}
+	var commandErr *git.CommandError
+	if errors.As(err, &commandErr) {
+		misc.SendErrorMessage(w, http.StatusConflict, commandErr.Error())
 		return
 	}
 	slog.Default().Warn(err.Error())
