@@ -82,6 +82,33 @@ func registerWebUIRoutes(mux *http.ServeMux, version string) {
 	})
 }
 
+func registerOpencodeGitRoutes(mux *http.ServeMux, api http.Handler, sessions *auth.Manager, uiDir string) {
+	mux.Handle("GET /.git-works/context", sessions.Authenticated(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		session, ok := auth.ReadSession(request.Context())
+		if !ok {
+			http.Error(writer, "invalid session", http.StatusUnauthorized)
+			return
+		}
+		if session.ActiveWorkload.WorkspaceId == uuid.Nil() || session.ActiveWorkload.WorkloadId == uuid.Nil() {
+			http.Error(writer, "no active opencode workload", http.StatusConflict)
+			return
+		}
+		misc.SendJson(writer, http.StatusOK, struct {
+			WorkspaceId uuid.UUID `json:"workspaceId"`
+			WorkloadId  uuid.UUID `json:"workloadId"`
+		}{
+			WorkspaceId: session.ActiveWorkload.WorkspaceId,
+			WorkloadId:  session.ActiveWorkload.WorkloadId,
+		})
+	})))
+	mux.Handle("/.git-works/api/", sessions.Authenticated(http.StripPrefix("/.git-works", api)))
+	ui := http.StripPrefix("/.git-works/ui/", http.FileServer(http.Dir(uiDir)))
+	mux.Handle("GET /.git-works/ui/", sessions.Authenticated(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set("Cache-Control", "no-store")
+		ui.ServeHTTP(writer, request)
+	})))
+}
+
 func main() {
 	slog.SetLogLoggerLevel(slog.LevelDebug)
 
@@ -206,6 +233,8 @@ func main() {
 
 		return workspaceRepo
 	}()
+
+	registerOpencodeGitRoutes(opencodeHandler, rootHandler, sessionManager, "./static/git-works")
 
 	// **********************************************************+
 	// und jetzt das Replay ALLER Events starten

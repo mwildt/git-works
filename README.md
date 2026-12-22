@@ -156,6 +156,8 @@ Workspace-/Projekt-/Workload-API (authentifiziert):
 | `POST /api/workspace/{workspaceId}/project/{projectId}/init` | Projekt klonen/init |
 | `POST /api/workspace/{workspaceId}/project/{projectId}/commit` | Änderungen committen |
 | `POST /api/workspace/{workspaceId}/project/{projectId}/push` | Branch pushen |
+| `POST /api/workspace/{workspaceId}/project/{projectId}/fetch` | Remote-Refs von `origin` aktualisieren |
+| `POST /api/workspace/{workspaceId}/project/{projectId}/pull-rebase` | Aktuellen Branch mit `git pull --rebase` aktualisieren |
 | `GET /api/workspace/{workspaceId}/workload/{workloadId}/status` | Workload-Status |
 | `POST /api/workspace/{workspaceId}/workload/{workloadId}/init` | Workload initialisieren |
 | `POST /api/workspace/{workspaceId}/workload/{workloadId}/run` | Workload (Opencode-/VSCode-Container) starten |
@@ -163,6 +165,10 @@ Workspace-/Projekt-/Workload-API (authentifiziert):
 | `POST /api/workspace/{workspaceId}/workload/{workloadId}/activate` | Workload für die Session aktivieren (nur OpenCode) |
 | `POST /api/workspace/{workspaceId}/vscode` | VSCode-Workload anlegen |
 | `GET /api/workspace/{workspaceId}/vscode` | VSCode-Workload-Konfiguration abrufen |
+
+Fetch und Pull --rebase akzeptieren wie Commit und Push optional ein `worktree` im JSON-Body. Pull --rebase verwendet den Upstream des aktuellen Branches. Bei fehlendem Upstream, lokalen Änderungen oder Konflikten bleibt die Aktion fehlerhaft; es wird weder automatisch gestasht noch ein Konflikt aufgelöst. Git-Fehler werden mit HTTP 409 und der bereinigten Git-Ausgabe zurückgegeben.
+
+Solange ein Opencode-Workload aktiv ist, verwendet die injizierte Git-UI `GET /.git-works/context` für den aktiven Workspace-Kontext, `/.git-works/api/*` für authentifizierte API-Aufrufe und `GET /.git-works/ui/*` für die gemeinsamen Dialog-Module. Diese Pfade werden nicht an Opencode weiterproxied.
 
 ## Entwicklung
 
@@ -178,6 +184,6 @@ Struktur:
 - `cmd/mock` – Mock-Server für Entwicklung
 - `pkg/actions` – GitLab-HTTP-Aktionen (`gitlab-http-actions.yml`)
 - `pkg/auth` – Session-Management (Cookie-basiert)
-- `pkg/git` – git-Wrapper (clone, commit, push)
+- `pkg/git` – git-Wrapper (clone, fetch, pull --rebase, commit, push)
 - `pkg/gitlab` – GitLab-API-Client
 - `pkg/workspace` – Workspaces, Projekte, Workloads (Domain, Service, Repository, Controller)

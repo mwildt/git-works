@@ -11,8 +11,10 @@ import './atomic/actions.js';
 import './atomic/list.js';
 import './atomic/text.js';
 import './atomic/menu.js';
+import './atomic/modal.js';
 import './commit-form.js';
 import './invite-reader.js';
+import './project-git.js';
 
 customElements.define('gw-workspace-project', class extends LitElement {
 
@@ -135,7 +137,7 @@ customElements.define('gw-workspace-project', class extends LitElement {
             })()}
 
             ${this.showGit ? html `<gw-modal>
-                <gw-project-git .workspaceId=${this.workspaceId} .project=${this.project} .commitBranch=${''} .worktree=${this.gitWorktree}
+                <gw-project-git .workspaceId=${this.workspaceId} .project=${this.project} .worktree=${this.gitWorktree}
                         @gw-project-git::success=${() => {
                             this.loadStatus();
                             this.showGit = false

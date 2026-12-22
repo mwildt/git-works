@@ -2,6 +2,9 @@ import { LitElement, html, css } from '../../lit.js';
 
 
 customElements.define('gw-modal', class extends LitElement {
+    static properties = {
+        open: { type: Boolean }
+    };
 
     static styles = css`
         :host {
@@ -11,11 +14,15 @@ customElements.define('gw-modal', class extends LitElement {
         .overlay {
             position: fixed;
             inset: 0;
+            z-index: 2147483647;
             background: rgba(0, 0, 0, 0.5);
             display: grid;
             place-items: center;
             padding: 2rem 0;
             overflow: hidden;
+        }
+        .overlay[hidden] {
+            display: none;
         }
         .panel {
             background: white;
@@ -27,6 +34,11 @@ customElements.define('gw-modal', class extends LitElement {
             overflow-y: auto;
         }
     `;
+
+    constructor() {
+        super();
+        this.open = true;
+    }
 
     render() {
         return html`
